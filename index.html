@@ -10,6 +10,7 @@
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <style>*{box-sizing:border-box;margin:0;padding:0}html,body{height:100%;overflow:hidden}</style>
 <style>
+.survey-calendar{width:min(100%,540px);padding:16px;background:white;border:1px solid #d7e0ec;border-radius:10px;margin:16px 0}.calendar-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:14px}.calendar-heading input{min-width:0;width:170px}.calendar-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}.weekday{text-align:center;padding:6px;font-weight:600;color:#53657a}.calendar-day{min-height:56px;padding:6px 2px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:#35475d;background:#fff;border:1px solid #e2e8f1}.calendar-day.has-records{background:#dbeafe;color:#1546a0;border-color:#9ec3fa;font-weight:700}.calendar-day.selected{outline:3px solid #173f83;outline-offset:-3px}.calendar-day small{font-size:12px}.calendar-legend{font-size:13px!important;margin-bottom:0!important}.history-dialog{width:min(1200px,95vw)}
 html,body{overflow:auto!important;background:#f4f6fa;font-family:system-ui,sans-serif;color:#172c48}
 .inventory-app{min-height:100vh;font-size:14px}header{background:#203b63;color:white;display:flex;align-items:center;gap:20px;padding:16px 24px;flex-wrap:wrap}header strong{font-size:20px}header small{margin-left:auto}
 nav{display:flex;gap:8px;background:white;padding:12px 24px;border-bottom:1px solid #d6dfea}button{cursor:pointer;border:1px solid #c5d0df;background:white;color:#203b63;padding:9px 14px;border-radius:6px;font-size:14px}button:hover{background:#eaf1fc}button.active,button[type=submit]{background:#2459b8;color:white;border-color:#2459b8}button:disabled{opacity:.5;cursor:wait}main{padding:24px}h1{font-size:22px;margin:0}h2{font-size:18px}p{line-height:1.7;margin:12px 0;color:#53657a}.notice{padding:12px 16px;background:#e8f0ff;border-radius:6px;margin-bottom:20px;white-space:pre-wrap}.toolbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:20px 0}.toolbar input{margin-left:auto}input,select{padding:10px;border:1px solid #bdcadd;border-radius:5px;font-size:16px;max-width:100%}input:focus{outline:3px solid #b6d0ff}label{display:flex;flex-direction:column;gap:7px}.scan-form{background:white;padding:24px;border-radius:10px;display:flex;gap:20px;align-items:end;flex-wrap:wrap;margin-top:20px}.scan-form label{flex:1;min-width:200px}.scan-form input{width:100%}.table-wrap{overflow:auto;background:white;border:1px solid #d7e0ec;border-radius:8px}table{border-collapse:collapse;width:100%;font-size:14px}th,td{padding:12px;text-align:left;border-bottom:1px solid #e4eaf2;white-space:nowrap}th{background:#edf2f8;cursor:pointer;position:sticky;top:0}td{max-width:440px;white-space:normal;overflow-wrap:anywhere}.excluded{color:#8a94a2;background:#f5f5f5}.excluded td{text-decoration:line-through}.empty{text-align:center;padding:40px}.tabs{display:flex;gap:8px;margin:16px 0}.text-button{border:0;background:none;color:#205bbb;padding:0;text-align:left}.overlay{position:fixed;inset:0;background:#11233c88;z-index:100;display:flex;justify-content:center;align-items:center;padding:20px}.dialog{background:white;padding:24px;border-radius:12px;max-width:1000px;max-height:90vh;overflow:auto;min-width:min(500px,90vw)}.dialog form{display:grid;gap:14px}.dialog button{margin:8px 8px 0 0}@media(max-width:700px){main{padding:12px}header{padding:12px;gap:10px}.toolbar input{width:100%}}
@@ -1183,8 +1184,23 @@ function invLatest(m) {
   const rows=m.stocktakeEntries||[];
   const date=rows.map(r=>r.date).sort().pop();
   const current=rows.filter(r=>r.date===date&&!r.excluded);
-  return {date:date||m.lastStocktake||'', kg:date ? current.reduce((s,r)=>s+r.kg,0) : Number(m.stock||0)/1000,
-    locations:invLocations(current)};
+  return {date:date||m.lastStocktake||'', kg:m.inventoryStockOverride ? m.inventoryStockOverride.kg : date ? current.reduce((s,r)=>s+r.kg,0) : Number(m.stock||0)/1000,
+    manual:!!m.inventoryStockOverride, locations:invLocations(current)};
+}
+function invClassifyScan(value,materials,locations) {
+  const normalized=invNorm(value);if(!normalized)return {type:'empty'};
+  const matches=materials.filter(m=>!m.inventoryArchived&&invCodes(m).includes(normalized));
+  const known=locations.some(l=>invNorm(l)===normalized);
+  if(matches.length>1 || (matches.length&&known))return {type:'conflict'};
+  if(matches.length===1)return {type:'material',material:matches[0]};
+  // Unregistered material codes must never silently become warehouse locations.
+  if(known)return {type:'location',location:value.trim()};
+  return {type:'unknown'};
+}
+function invSetManualStock(m,kg,operator,at=new Date().toISOString()) {
+  if(!Number.isFinite(kg)||kg<0)throw Error('재고는 0 이상의 숫자(kg)로 입력하세요.');
+  const adjustment={at,kg,beforeKg:invLatest(m).kg,operator};
+  return {...m,stock:kg*1000,inventoryStockOverride:adjustment,inventoryStockAdjustments:[...(m.inventoryStockAdjustments||[]),adjustment]};
 }
 function invLocations(rows) {
   const totals=new Map(); rows.forEach(r=>totals.set(r.location,(totals.get(r.location)||0)+r.kg));
@@ -1197,6 +1213,27 @@ function invSummary(rows) {
     kg:valid.reduce((s,r)=>s+r.kg,0),count:rs.length,excludedCount:rs.length-valid.length,
     note:invLocations(valid),sequences:rs.map(r=>r.sequence).join(', ')};});
 }
+function invMaterialHistory(m) {
+  const rows=invRows([m]),dates=[...new Set(rows.map(r=>r.date))].sort().reverse();
+  return dates.map(date=>{const rs=rows.filter(r=>r.date===date),valid=rs.filter(r=>!r.excluded);return {id:date,date,kg:valid.reduce((s,r)=>s+r.kg,0),locations:invLocations(valid),count:rs.length,excludedCount:rs.length-valid.length};});
+}
+function invCalendarDays(month) {
+  const [year,m]=month.split('-').map(Number),first=new Date(Date.UTC(year,m-1,1)),last=new Date(Date.UTC(year,m,0)).getUTCDate();
+  const cells=Array(first.getUTCDay()).fill(null);
+  for(let day=1;day<=last;day++)cells.push(`${month}-${String(day).padStart(2,'0')}`);
+  while(cells.length%7)cells.push(null);
+  return cells;
+}
+function InventoryCalendar({date,rows,onSelect}) {
+  const [month,setMonth]=useState(date.slice(0,7));
+  useEffect(()=>{if(date)setMonth(date.slice(0,7));},[date]);
+  const counts=new Map();rows.forEach(r=>counts.set(r.date,(counts.get(r.date)||0)+1));
+  const move=offset=>{const [y,m]=month.split('-').map(Number),d=new Date(Date.UTC(y,m-1+offset,1));setMonth(`${d.getUTCFullYear()}-${String(d.getUTCMonth()+1).padStart(2,'0')}`);};
+  return h('section',{className:'survey-calendar','aria-label':'조사 결과 달력'},
+    h('div',{className:'calendar-heading'},h('button',{type:'button',onClick:()=>move(-1),'aria-label':'이전 달'},'이전 달'),h('input',{type:'month',value:month,'aria-label':'표시 월',onChange:e=>{if(e.target.value)setMonth(e.target.value);}}),h('button',{type:'button',onClick:()=>move(1),'aria-label':'다음 달'},'다음 달')),
+    h('div',{className:'calendar-grid'},['일','월','화','수','목','금','토'].map(w=>h('span',{className:'weekday',key:w},w)),invCalendarDays(month).map((d,i)=>d?h('button',{type:'button',key:d,className:'calendar-day'+(counts.has(d)?' has-records':'')+(d===date?' selected':''),'aria-label':`${d} ${counts.get(d)||0}건`,'aria-pressed':d===date,onClick:()=>onSelect(d)},h('span',null,Number(d.slice(-2))),counts.has(d)&&h('small',null,`${counts.get(d)}건`)):h('span',{key:'blank'+i}))),
+    h('p',{className:'calendar-legend'},'파란색: 조사 기록 있음 · 테두리: 선택 날짜 · 날짜 클릭 시 결과 조회'));
+}
 function invValidate(ms) {
   const seen=new Map();
   ms.filter(m=>!m.inventoryArchived).forEach(m=>{
@@ -1204,12 +1241,12 @@ function invValidate(ms) {
     invCodes(m).forEach(c=>{if(seen.has(c)&&seen.get(c)!==m.id)throw Error(`코드/바코드 중복: ${c} (업체와 관계없이 하나의 원료에만 연결할 수 있습니다.)`);seen.set(c,m.id);});
   });
 }
-const invHeaders=['원료ID','기존코드','신규코드','바코드','원료명','제조사','공급사','규격','비고','현재재고(kg)','최근조사일','위치별중량'];
-function invDBRows(ms){return ms.filter(m=>!m.inventoryArchived).map(m=>{const l=invLatest(m);return [m.id,m.oldCode||'',m.newCode||'',m.barcode||'',m.name,m.manufacturer||'',m.vendor||'',m.spec||'',m.inventoryNote||'',l.kg,l.date,l.locations];});}
+const invHeaders=['원료ID','기존코드','신규코드','바코드','원료명','제조사','공급사','규격','현재재고(kg)','최근조사일','위치별중량'];
+function invDBRows(ms){return ms.filter(m=>!m.inventoryArchived).map(m=>{const l=invLatest(m);return [m.id,m.oldCode||'',m.newCode||'',m.barcode||'',m.name,m.manufacturer||'',m.vendor||'',m.spec||'',l.kg,l.date,l.locations];});}
 function invImport(matrix, materials) {
   if(!matrix.length)throw Error('빈 파일입니다.');
   const heads=matrix[0].map(v=>String(v).trim());
-  for(const key of invHeaders.slice(0,9))if(!heads.includes(key))throw Error(`필수 열이 없습니다: ${key}. 원료DB 내보내기 파일을 사용하세요.`);
+  for(const key of invHeaders.slice(0,8))if(!heads.includes(key))throw Error(`필수 열이 없습니다: ${key}. 원료DB 내보내기 파일을 사용하세요.`);
   const get=(r,k)=>String(r[heads.indexOf(k)]??'').trim();
   const old=new Map(materials.map(m=>[m.id,m])),ids=new Set(),next=[];
   for(const [i,row] of matrix.slice(1).entries()){
@@ -1218,7 +1255,7 @@ function invImport(matrix, materials) {
     if(ids.has(id))throw Error(`${i+2}행 원료ID 중복: ${id}`); ids.add(id);
     if(!get(row,'원료명'))throw Error(`${i+2}행 원료명이 없습니다.`);
     if(!old.has(id) && get(row,'원료ID'))throw Error(`${i+2}행 알 수 없는 원료ID입니다. 신규 원료는 ID를 비워 주세요.`);
-    next.push({...old.get(id),id,oldCode:get(row,'기존코드'),newCode:get(row,'신규코드'),barcode:get(row,'바코드'),name:get(row,'원료명'),manufacturer:get(row,'제조사'),vendor:get(row,'공급사'),spec:get(row,'규격'),inventoryNote:get(row,'비고'),inventoryArchived:false});
+    next.push({...old.get(id),id,oldCode:get(row,'기존코드'),newCode:get(row,'신규코드'),barcode:get(row,'바코드'),name:get(row,'원료명'),manufacturer:get(row,'제조사'),vendor:get(row,'공급사'),spec:get(row,'규격'),inventoryArchived:false});
   }
   if(!next.length)throw Error('원료가 한 개 이상 있어야 합니다.');
   invValidate(next);
@@ -1258,6 +1295,9 @@ function App({initSt,user,onSignOut}) {
   const [location,setLocation]=useState(''),[code,setCode]=useState(''),[weight,setWeight]=useState('');
   const [date,setDate]=useState(invDate()),[tab,setTab]=useState('date'),[form,setForm]=useState(null),[upload,setUpload]=useState(null);
   const [today,setToday]=useState(invDate()),[sort,setSort]=useState({key:'',dir:1});
+  const [stockEdit,setStockEdit]=useState(null);
+  const [historyId,setHistoryId]=useState(null);
+  const [locationCodes,setLocationCodes]=useState(()=>{try{return JSON.parse(localStorage.getItem('nutriadv_location_codes')||'[]');}catch{return [];}});
   const codeRef=useRef(),weightRef=useRef(),fileRef=useRef(),lock=useRef(false),scanTimer=useRef();
   useEffect(()=>{const t=setInterval(()=>setToday(invDate()),10000);return()=>{clearInterval(t);clearTimeout(scanTimer.current);};},[]);
   useEffect(()=>{const warn=e=>{if(lock.current){e.preventDefault();e.returnValue='저장 중';}};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn);},[]);
@@ -1268,14 +1308,33 @@ function App({initSt,user,onSignOut}) {
     finally{lock.current=false;setBusy(false);}
   };
   const all=invRows(ms), todays=all.filter(r=>r.date===today),selected=all.filter(r=>r.date===date);
+  const knownLocations=[...new Set([...locationCodes,...all.map(r=>r.location),location].filter(Boolean))];
   const matches=ms.filter(m=>!m.inventoryArchived&&invCodes(m).includes(invNorm(code))),matched=matches.length===1?matches[0]:null;
-  function scheduleScan(value,kind){clearTimeout(scanTimer.current);if(!String(value).trim())return;scanTimer.current=setTimeout(()=>{if(kind==='location')codeRef.current?.focus();else if(ms.filter(m=>!m.inventoryArchived&&invCodes(m).includes(invNorm(value))).length===1)weightRef.current?.focus();},350);}
+  function acceptScan(value){
+    clearTimeout(scanTimer.current);
+    const result=invClassifyScan(value,ms,knownLocations);
+    if(result.type==='location'){setLocation(result.location);setCode('');setWeight('');setNotice('위치: '+result.location+' · 다음 원료를 스캔하세요.');codeRef.current?.focus();}
+    else if(result.type==='material'){
+      if(!location.trim()){setNotice('먼저 위치를 스캔하세요. 미등록 위치는 F2로 지정할 수 있습니다.');codeRef.current?.select();return;}
+      setCode(value.trim());setWeight('');setNotice(result.material.name+' · 중량을 입력하고 Enter를 누르세요.');weightRef.current?.focus();
+    }else{setNotice(result.type==='conflict'?'코드가 중복되거나 위치코드와 겹칩니다. DB 또는 위치 설정을 확인하세요.':'미등록 코드입니다. 위치 바코드라면 F2를 누르세요. 원료라면 원료DB에 등록하세요.');codeRef.current?.select();}
+  }
+  function rememberLocation(value){
+    const l=String(value||'').trim();if(!l)return;
+    if(ms.some(m=>!m.inventoryArchived&&invCodes(m).includes(invNorm(l)))){setNotice('원료코드는 위치로 지정할 수 없습니다.');return;}
+    const next=[...new Set([...locationCodes,l])];setLocationCodes(next);localStorage.setItem('nutriadv_location_codes',JSON.stringify(next));setLocation(l);setCode('');setWeight('');setNotice('위치: '+l+' · 다음 원료를 스캔하세요.');codeRef.current?.focus();
+  }
+  function scheduleScan(value,kind){clearTimeout(scanTimer.current);if(!String(value).trim())return;
+    scanTimer.current=setTimeout(()=>{if(kind==='location')rememberLocation(value);else acceptScan(value);},350);
+  }
+  // Inputs are disabled during server writes. Restore focus only after React re-enables them.
+  useEffect(()=>{if(page==='scan'&&!busy)codeRef.current?.focus();},[page,busy]);
   async function register(e){e?.preventDefault();clearTimeout(scanTimer.current);if(lock.current)return;
     if(!location.trim())return setNotice('위치를 입력하세요.');
     if(!matched)return setNotice(matches.length?'코드가 중복 연결되어 있습니다. 원료DB를 수정하세요.':'DB에 없는 코드입니다. 먼저 원료DB에 등록하세요.');
     if(!weight.trim()||!Number.isFinite(Number(weight))||Number(weight)<0)return setNotice('중량은 0 이상의 숫자(kg)로 입력하세요.');
     const now=new Date(),d=invDate(now),rows=all.filter(r=>r.date===d),r={id:uid(),date:d,at:now.toISOString(),sequence:Math.max(0,...rows.map(r=>r.sequence||0))+1,location:location.trim(),code:code.trim(),oldCode:matched.oldCode||'',newCode:matched.newCode||'',name:matched.name,vendor:matched.vendor||'',manufacturer:matched.manufacturer||'',kg:Number(weight),operator:user?.email||'',excluded:false};
-    const next=ms.map(m=>m.id===matched.id?{...m,stocktakeEntries:[...(m.stocktakeEntries||[]),r]}:m);
+    const next=ms.map(m=>{if(m.id!==matched.id)return m;const n={...m,stocktakeEntries:[...(m.stocktakeEntries||[]),r]};delete n.inventoryStockOverride;return n;});
     const updated=next.find(m=>m.id===matched.id),latest=invLatest(updated);updated.stock=latest.kg*1000;updated.lastStocktake=latest.date;
     if(await commit(next)){setCode('');setWeight('');codeRef.current?.focus();}
   }
@@ -1291,14 +1350,16 @@ function App({initSt,user,onSignOut}) {
   const run=fn=>{try{fn();}catch(e){setNotice(e.message);}};
   async function importFile(e){try{if(!window.XLSX)throw Error('엑셀 라이브러리가 준비되지 않았습니다.');const file=e.target.files[0];if(!file)return;const wb=XLSX.read(await file.arrayBuffer(),{type:'array'});const data=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:'',raw:false});const next=invImport(data,ms);setUpload(next);setNotice('업로드 검증 완료. 변경 내용을 확인하고 전체 업데이트를 눌러 주세요.');}catch(err){setNotice('업로드 오류: '+err.message);}finally{e.target.value='';}}
   const active=ms.filter(m=>!m.inventoryArchived),filtered=active.filter(m=>[m.name,m.oldCode,m.newCode,m.barcode,m.vendor,m.manufacturer].some(v=>String(v||'').toLowerCase().includes(q.toLowerCase())));
-  const dbCols=[['name','원료명',m=>h('button',{className:'text-button',onClick:()=>setForm({...m})},m.name)],['oldCode','기존코드'],['newCode','신규코드'],['barcode','바코드'],['manufacturer','제조사'],['vendor','공급사'],['kg','현재재고(kg)',m=>invLatest(m).kg.toFixed(2)],['date','최근조사일',m=>invLatest(m).date||'기존 재고'],['locations','위치별중량',m=>invLatest(m).locations],['inventoryNote','비고']];
+  const dbCols=[['name','원료명',m=>h('button',{className:'text-button',onClick:()=>setForm({...m})},m.name)],['oldCode','기존코드'],['newCode','신규코드'],['barcode','바코드'],['manufacturer','제조사'],['vendor','공급사'],['kg','현재재고(kg)',m=>h('button',{className:'text-button',disabled:busy,onClick:()=>setStockEdit({id:m.id,value:String(invLatest(m).kg)})},invLatest(m).kg.toFixed(2)+(m.inventoryStockOverride?' (수동)':'')+' · 수정')],['date','최근조사일',m=>invLatest(m).date||'기존 재고'],['locations','위치별중량',m=>invLatest(m).locations],['history','이력',m=>h('button',{onClick:()=>{setSort({key:'',dir:1});setHistoryId(m.id);}},`이력 보기 (${(m.stocktakeEntries||[]).length}건)`)]];
   return h('div',{className:'inventory-app'},h('header',null,h('strong',null,'재고조사'),h('span',null,'v2026.12.03'),h('small',null,user?.email),h('button',{onClick:()=>run(()=>{const b=new Blob([JSON.stringify({...initSt,materials:ms},null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='재고관리_백업_'+today+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000);})},'전체 백업'),h('button',{disabled:busy,onClick:onSignOut},'로그아웃')),
     h('nav',null,[['db','원료DB'],['scan','재고조사'],['results','재고조사 결과']].map(([key,label])=>h('button',{className:page===key?'active':'',key,onClick:()=>{setPage(key);setSort({key:'',dir:1});}},label))),
     h('main',null,h('div',{className:'notice',role:'status'},notice||'중량 단위: kg · 소수점 둘째 자리 표시 · 조사 내역은 서버 저장 후 표시됩니다.'),
-    page==='db'&&h(React.Fragment,null,h('div',{className:'toolbar'},h('h1',null,'원료DB'),h('span',null,`${active.length}종`),h('input',{placeholder:'원료명·코드·바코드·업체 검색',value:q,onChange:e=>setQ(e.target.value)}),h('button',{onClick:()=>setForm({name:'',oldCode:'',newCode:'',barcode:'',manufacturer:'',vendor:'',spec:'',inventoryNote:''})},'원료 추가'),h('button',{onClick:()=>run(()=>invDownload('원료DB_'+today,[['원료DB',[invHeaders,...invDBRows(ms)]]]))},'내보내기'),h('button',{disabled:busy,onClick:()=>fileRef.current.click()},'업로드'),h('input',{hidden:true,type:'file',accept:'.xlsx,.xls',ref:fileRef,onChange:importFile})),h('p',null,'현재재고는 원료별 가장 최근 조사일의 포함 내역 합계입니다. 미조사 원료는 기존 재고를 유지합니다. 업로드 시 재고·조사일·이력 열은 변경하지 않습니다.'),table(dbCols,filtered.map(m=>({...m,...invLatest(m)})))),
-    page==='scan'&&h(React.Fragment,null,h('h1',null,'재고조사'),h('form',{className:'scan-form',onSubmit:register},h('label',null,'위치 바코드',h('input',{autoFocus:true,value:location,disabled:busy,onChange:e=>{setLocation(e.target.value);scheduleScan(e.target.value,'location');},onKeyDown:e=>{if(e.key==='Enter'||e.key==='Tab'){e.preventDefault();clearTimeout(scanTimer.current);codeRef.current?.focus();}}})),h('label',null,'원료 코드 / 바코드',h('input',{ref:codeRef,value:code,disabled:busy,onChange:e=>{setCode(e.target.value);scheduleScan(e.target.value,'code');},onKeyDown:e=>{if(e.key==='Enter'||e.key==='Tab'){e.preventDefault();clearTimeout(scanTimer.current);if(matched)weightRef.current?.focus();else setNotice('코드 미등록 또는 중복입니다. 원료DB를 확인하세요.');}}})),h('label',null,'중량(kg)',h('input',{ref:weightRef,value:weight,type:'number',step:'any',min:0,disabled:busy,onChange:e=>setWeight(e.target.value)})),h('button',{type:'submit',disabled:busy},busy?'저장 중…':'등록 (Enter)')),h('p',null,matched?`${matched.name} · ${matched.vendor||'공급사 미등록'}`:code?'일치하는 원료가 없거나 코드가 중복됩니다.':'위치와 원료를 스캔한 후 중량을 입력하세요. 위치는 다음 등록에도 유지됩니다.'),h('div',{className:'toolbar'},h('h2',null,'오늘 조사내역 · '+today),h('span',null,`${todays.length}건 · 등록 순서대로 표시`),h('button',{onClick:()=>run(()=>invDownload('재고조사_'+today,reportSheets(today)))},'엑셀 다운로드')),table(detailCols,todays)),
-    page==='results'&&h(React.Fragment,null,h('div',{className:'toolbar'},h('h1',null,'재고조사 결과'),h('label',null,'조사 날짜 ',h('input',{type:'date',value:date,onChange:e=>setDate(e.target.value)})),h('select',{value:date,onChange:e=>setDate(e.target.value)},[...new Set([date,...all.map(r=>r.date)])].sort().reverse().map(d=>h('option',{key:d,value:d},d))),h('button',{onClick:()=>run(()=>invDownload('재고조사_'+date,reportSheets(date)))},'엑셀 다운로드')),h('div',{className:'tabs'},[['date','날짜별'],['material','원료별']].map(([k,t])=>h('button',{key:k,className:tab===k?'active':'',onClick:()=>{setTab(k);setSort({key:'',dir:1});}},t))),h('p',null,'선택 날짜의 조사 데이터만 표시합니다. 반복 스캔 기록은 유지하며, 집계 제외 여부를 직접 변경할 수 있습니다.'),tab==='date'?table(detailCols,selected):table([['name','원료명'],['oldCode','기존코드'],['newCode','신규코드'],['kg','합계중량(kg)',r=>r.kg.toFixed(2)],['vendor','공급사'],['count','스캔횟수'],['excludedCount','제외횟수'],['note','위치별중량'],['sequences','등록순번']],invSummary(selected))),
-    form&&h('div',{className:'overlay'},h('section',{className:'dialog'},h('h2',null,form.id?'원료 수정':'원료 추가'),h('form',{onSubmit:async e=>{e.preventDefault();try{const m={...form,id:form.id||'INV-'+uid()};const next=form.id?ms.map(x=>x.id===m.id?m:x):[...ms,m];invValidate(next);if(await commit(next))setForm(null);}catch(e){setNotice(e.message);}}},[['name','원료명'],['oldCode','기존코드'],['newCode','신규코드'],['barcode','바코드'],['manufacturer','제조사'],['vendor','공급사'],['spec','규격'],['inventoryNote','비고']].map(([key,label])=>h('label',{key},label,h('input',{value:form[key]||'',required:key==='name',onChange:e=>setForm({...form,[key]:e.target.value})}))),h('button',{disabled:busy,type:'submit'},'저장'),h('button',{disabled:busy,type:'button',onClick:()=>setForm(null)},'취소'),form.id&&h('button',{type:'button',disabled:busy,onClick:async()=>{if(confirm('원료DB에서 제외할까요? 과거 조사 기록은 보존됩니다.')&&await commit(ms.map(m=>m.id===form.id?{...m,inventoryArchived:true}:m)))setForm(null);}},'원료 삭제')))),
+    page==='db'&&h(React.Fragment,null,h('div',{className:'toolbar'},h('h1',null,'원료DB'),h('span',null,`${active.length}종`),h('input',{placeholder:'원료명·코드·바코드·업체 검색',value:q,onChange:e=>setQ(e.target.value)}),h('button',{onClick:()=>setForm({name:'',oldCode:'',newCode:'',barcode:'',manufacturer:'',vendor:'',spec:'',inventoryNote:''})},'원료 추가'),h('button',{onClick:()=>run(()=>invDownload('원료DB_'+today,[['원료DB',[invHeaders,...invDBRows(ms)]]]))},'내보내기'),h('button',{disabled:busy,onClick:()=>fileRef.current.click()},'업로드'),h('input',{hidden:true,type:'file',accept:'.xlsx,.xls',ref:fileRef,onChange:importFile})),h('p',null,'현재재고 숫자를 누르면 직접 수정할 수 있습니다. 수동 수정은 조사결과를 변경하지 않으며 다음 조사 등록 시 최신 조사일 합계로 대체됩니다. 업로드 시 재고·조사일·이력 열은 변경하지 않습니다.'),table(dbCols,filtered.map(m=>({...m,...invLatest(m)})))),
+    page==='scan'&&h(React.Fragment,null,h('div',{className:'toolbar'},h('h1',null,'재고조사'),h('button',{disabled:busy,onClick:()=>{const value=prompt('위치 바코드를 줄바꿈 또는 쉼표로 구분해 등록하세요. 등록된 위치는 원료 입력칸에서도 자동 인식합니다. 이 설정은 현재 PC에 저장됩니다.',locationCodes.join('\n'));if(value===null)return;const next=[...new Set(value.split(/[\n,]+/).map(v=>v.trim()).filter(Boolean))];if(next.some(l=>ms.some(m=>!m.inventoryArchived&&invCodes(m).includes(invNorm(l))))){setNotice('원료코드와 중복되는 위치코드가 있습니다.');return;}setLocationCodes(next);localStorage.setItem('nutriadv_location_codes',JSON.stringify(next));codeRef.current?.focus();}},'위치코드 설정')),h('form',{className:'scan-form',onSubmit:register},h('label',null,'현재 위치 (직접 입력 가능)',h('input',{value:location,disabled:busy,onFocus:e=>e.target.select(),onChange:e=>{setLocation(e.target.value);scheduleScan(e.target.value,'location');},onKeyDown:e=>{if(e.key==='Enter'||e.key==='Tab'){e.preventDefault();clearTimeout(scanTimer.current);rememberLocation(e.currentTarget.value);}}})),h('label',null,'위치 / 원료 통합 스캔 (기존·신규코드)',h('input',{ref:codeRef,autoFocus:true,value:code,disabled:busy,onChange:e=>{setCode(e.target.value);scheduleScan(e.target.value,'code');},onKeyDown:e=>{if(e.key==='F2'){e.preventDefault();clearTimeout(scanTimer.current);rememberLocation(e.currentTarget.value);}else if(e.key==='Escape'){e.preventDefault();setCode('');setWeight('');}else if(e.key==='Enter'||e.key==='Tab'){e.preventDefault();acceptScan(e.currentTarget.value);}}})),h('label',null,'중량(kg)',h('input',{ref:weightRef,value:weight,type:'number',step:'any',min:0,disabled:busy,onChange:e=>setWeight(e.target.value),onKeyDown:e=>{if(e.key==='Escape'){e.preventDefault();setCode('');setWeight('');codeRef.current?.focus();}}})),h('button',{type:'submit',disabled:busy},busy?'저장 중…':'등록 (Enter)')),h('p',null,'위치 스캔 → 원료 스캔 → 중량 + Enter. 이후 같은 칸에서 원료 또는 위치를 스캔하세요. 같은 위치를 다시 스캔해도 됩니다. 처음 쓰는 위치코드는 미리 설정하거나 스캔 후 F2로 등록하세요. Esc: 입력 취소.'),h('p',null,matched?`${matched.name} · ${matched.vendor||'공급사 미등록'}`:code?'코드 확인 중':'다음 위치 또는 원료를 스캔하세요.'),h('div',{className:'toolbar'},h('h2',null,'오늘 조사내역 · '+today),h('span',null,`${todays.length}건 · 등록 순서대로 표시`),h('button',{onClick:()=>run(()=>invDownload('재고조사_'+today,reportSheets(today)))},'엑셀 다운로드')),table(detailCols,todays)),
+    page==='results'&&h(React.Fragment,null,h('div',{className:'toolbar'},h('h1',null,'재고조사 결과'),h('input',{type:'date',value:date,'aria-label':'조회 날짜 직접 입력',onChange:e=>{if(e.target.value)setDate(e.target.value);}}),h('button',{onClick:()=>run(()=>invDownload('재고조사_'+date,reportSheets(date)))},'엑셀 다운로드')),h(InventoryCalendar,{date,rows:all,onSelect:setDate}),h('div',{className:'tabs'},[['date','날짜별'],['material','원료별']].map(([k,t])=>h('button',{key:k,className:tab===k?'active':'',onClick:()=>{setTab(k);setSort({key:'',dir:1});}},t))),h('p',null,date+' · 선택 날짜의 조사 데이터만 표시합니다. 반복 스캔 기록은 유지하며, 집계 제외 여부를 직접 변경할 수 있습니다.'),tab==='date'?table(detailCols,selected):table([['name','원료명'],['oldCode','기존코드'],['newCode','신규코드'],['kg','합계중량(kg)',r=>r.kg.toFixed(2)],['vendor','공급사'],['count','스캔횟수'],['excludedCount','제외횟수'],['note','위치별중량'],['sequences','등록순번']],invSummary(selected))),
+    historyId&&h('div',{className:'overlay',onKeyDown:e=>{if(e.key==='Escape')setHistoryId(null);}},h('section',{className:'dialog history-dialog',role:'dialog','aria-modal':true,'aria-label':'원료 재고조사 이력'},h('div',{className:'toolbar'},h('h2',null,'재고조사 이력 · '+ms.find(m=>m.id===historyId)?.name),h('button',{autoFocus:true,onClick:()=>setHistoryId(null)},'닫기')),h('p',null,'최근 날짜부터 표시합니다. 합계와 위치별 중량은 집계 포함 기록 기준입니다. 과거 조사 당시의 정보를 표시하며, 수동 재고 수정은 조사 원본에 영향을 주지 않습니다.'),table([['date','조사일'],['kg','합계중량(kg)',r=>r.kg.toFixed(2)],['locations','위치별중량'],['count','스캔횟수'],['excludedCount','제외횟수']],invMaterialHistory(ms.find(m=>m.id===historyId))),h('h2',{style:{margin:'24px 0 12px'}},'전체 스캔 이력'),table([['date','조사일'],['sequence','순번'],['at','등록시각',r=>new Date(r.at).toLocaleTimeString('ko-KR',{timeZone:'Asia/Seoul'})],['location','위치'],['code','스캔코드'],['name','당시 원료명'],['vendor','당시 공급사'],['kg','중량(kg)',r=>r.kg.toFixed(2)],['excluded','집계',r=>r.excluded?'제외':'포함']],all.filter(r=>r.matId===historyId).sort((a,b)=>b.date.localeCompare(a.date)||a.sequence-b.sequence)))),
+    stockEdit&&h('div',{className:'overlay'},h('section',{className:'dialog'},h('h2',null,'현재재고 직접 수정'),h('p',null,ms.find(m=>m.id===stockEdit.id)?.name),h('p',null,'과거 조사결과는 바뀌지 않습니다. 수동 재고는 이 원료를 다음에 조사 등록하면 최신 조사일 합계로 대체됩니다.'),h('form',{onSubmit:async e=>{e.preventDefault();if(!stockEdit.value.trim())return setNotice('재고를 입력하세요.');try{const next=ms.map(m=>m.id===stockEdit.id?invSetManualStock(m,Number(stockEdit.value),user?.email||''):m);if(await commit(next))setStockEdit(null);}catch(err){setNotice(err.message);}}},h('label',null,'현재재고(kg)',h('input',{autoFocus:true,type:'number',step:'any',min:0,required:true,value:stockEdit.value,onFocus:e=>e.target.select(),onChange:e=>setStockEdit({...stockEdit,value:e.target.value})})),h('button',{disabled:busy,type:'submit'},'저장'),h('button',{disabled:busy,type:'button',onClick:()=>setStockEdit(null)},'취소')))),
+    form&&h('div',{className:'overlay'},h('section',{className:'dialog'},h('h2',null,form.id?'원료 수정':'원료 추가'),h('form',{onSubmit:async e=>{e.preventDefault();try{const m={...form,id:form.id||'INV-'+uid()};const next=form.id?ms.map(x=>x.id===m.id?m:x):[...ms,m];invValidate(next);if(await commit(next))setForm(null);}catch(e){setNotice(e.message);}}},[['name','원료명'],['oldCode','기존코드'],['newCode','신규코드'],['barcode','바코드'],['manufacturer','제조사'],['vendor','공급사'],['spec','규격']].map(([key,label])=>h('label',{key},label,h('input',{value:form[key]||'',required:key==='name',onChange:e=>setForm({...form,[key]:e.target.value})}))),h('button',{disabled:busy,type:'submit'},'저장'),h('button',{disabled:busy,type:'button',onClick:()=>setForm(null)},'취소'),form.id&&h('button',{type:'button',disabled:busy,onClick:async()=>{if(confirm('원료DB에서 제외할까요? 과거 조사 기록은 보존됩니다.')&&await commit(ms.map(m=>m.id===form.id?{...m,inventoryArchived:true}:m)))setForm(null);}},'원료 삭제')))),
     upload&&h('div',{className:'overlay'},h('section',{className:'dialog'},h('h2',null,'원료DB 전체 업데이트 확인'),h('p',null,'파일에 없는 원료는 원료DB에서 제외되며 과거 이력은 보존됩니다. 기존 행의 원료ID는 수정하지 마세요. 재고·조사 이력은 업로드로 덮어쓰지 않습니다.'),h('p',null,`업데이트 후 ${upload.filter(m=>!m.inventoryArchived).length}종 / 신규 ${upload.filter(m=>!ms.some(x=>x.id===m.id)).length}종 / 제외 ${upload.filter(m=>m.inventoryArchived&&!ms.find(x=>x.id===m.id)?.inventoryArchived).length}종`),table([['name','원료명'],['oldCode','기존코드'],['newCode','신규코드'],['vendor','공급사']],upload.filter(m=>!m.inventoryArchived)),h('button',{disabled:busy,onClick:async()=>{if(await commit(upload))setUpload(null);}},'전체 업데이트'),h('button',{disabled:busy,onClick:()=>setUpload(null)},'취소')))));
 }
 const root = ReactDOM.createRoot(document.getElementById('root'));
