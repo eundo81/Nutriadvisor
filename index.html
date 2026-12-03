@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>재고조사 | v2026.12.03.1</title>
+<title>재고조사 | v2026.12.03.2</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
@@ -918,7 +918,7 @@ function LoginPage({
       color: "#888",
       marginBottom: 32
     }
-  }, "재고조사 · v2026.12.03.1"), /*#__PURE__*/React.createElement("button", {
+  }, "재고조사 · v2026.12.03.2"), /*#__PURE__*/React.createElement("button", {
     style: {
       width: "100%",
       padding: "11px 0",
@@ -1201,9 +1201,9 @@ function invBarcodeLabel(material,rawCode) {
   const svg=`<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${invEscapeHTML(code)} 바코드" viewBox="0 0 ${units} 88" width="${widthMm}mm" height="11mm" preserveAspectRatio="none" style="display:block;flex-shrink:0;shape-rendering:crispEdges"><rect width="${units}" height="88" fill="white"/><g fill="black">${bars}</g></svg>`;
   return {code,svg,bits,moduleDots,widthMm,name:material.name||'',vendor:material.vendor||''};
 }
-function invLabelText(ctx,text,maxWidth,maxLines,bold=false) {
+function invLabelText(ctx,text,maxWidth,maxLines,bold=false,preferredSize=20) {
   const value=String(text||'').replace(/\s+/g,' ').trim();
-  for(let size=14;size>=7;size--){
+  for(let size=preferredSize;size>=9;size--){
     ctx.font=(bold?'bold ':'')+size+'px Arial, "Malgun Gothic", sans-serif';
     const lines=[];let line='';
     for(const char of value){if(line&&ctx.measureText(line+char).width>maxWidth){lines.push(line);line=char;}else line+=char;}
@@ -1216,48 +1216,56 @@ function invRasterLabel(label) {
   const canvas=document.createElement('canvas');canvas.width=320;canvas.height=200;
   const ctx=canvas.getContext('2d');if(!ctx)throw Error('라벨 이미지 생성에 실패했습니다.');
   ctx.fillStyle='white';ctx.fillRect(0,0,320,200);ctx.fillStyle='black';ctx.textAlign='center';ctx.textBaseline='top';
-  const name=invLabelText(ctx,label.name||'제품명 미등록',304,2,true);
-  name.lines.forEach((line,i)=>ctx.fillText(line,160,8+i*16));
-  let size=12;
+  const name=invLabelText(ctx,label.name||'제품명 미등록',304,2,true,20);
+  name.lines.forEach((line,i)=>ctx.fillText(line,160,6+i*(name.size+1)));
+  const codeY=6+name.lines.length*(name.size+1)+2;
+  let size=18;
   do{ctx.font=size+'px Arial, "Malgun Gothic", sans-serif';if(ctx.measureText(label.code).width<=304)break;size--;}while(size>=7);
-  ctx.fillText(label.code,160,44);
+  ctx.fillText(label.code,160,codeY);
+  const barcodeY=codeY+size+4;
+  const vendor=invLabelText(ctx,label.vendor||'업체 미등록',304,2,false,18);
+  const vendorY=194-vendor.lines.length*(vendor.size+1),barcodeHeight=vendorY-4-barcodeY;
+  if(barcodeHeight<48)throw Error('내용이 40×25mm 라벨에 들어가지 않습니다. 더 큰 라벨이 필요합니다.');
   const x=(320-(label.bits.length+20)*label.moduleDots)/2;
-  for(let i=0;i<label.bits.length;i++)if(label.bits[i]==='1')ctx.fillRect(x+(i+10)*label.moduleDots,66,label.moduleDots,80);
-  const vendor=invLabelText(ctx,label.vendor||'업체 미등록',304,2);
-  vendor.lines.forEach((line,i)=>ctx.fillText(line,160,156+i*16));
+  label.barGeometry={x,y:barcodeY,height:barcodeHeight,moduleDots:label.moduleDots,bits:label.bits};
+  for(let i=0;i<label.bits.length;i++)if(label.bits[i]==='1')ctx.fillRect(x+(i+10)*label.moduleDots,barcodeY,label.moduleDots,barcodeHeight);
+  vendor.lines.forEach((line,i)=>ctx.fillText(line,160,vendorY+i*(vendor.size+1)));
+  const rgba=ctx.getImageData(0,0,320,200).data,gray=new Uint8Array(320*200);
+  for(let i=0;i<gray.length;i++)gray[i]=rgba[i*4];
+  label.gray=gray;
   return canvas.toDataURL('image/png');
 }
-function invPrintOnlyDocument(image) {
-  if(!/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(image))throw Error('라벨 이미지가 올바르지 않습니다.');
-  return '<!doctype html><html><head><meta charset="utf-8"><title></title><style>@page{size:40mm 25mm;margin:0}html,body{margin:0!important;padding:0!important;width:40mm!important;height:25mm!important;overflow:hidden!important;background:white}img{display:block;position:absolute;left:0;top:0;width:40mm;height:25mm;max-width:none;border:0;margin:0;padding:0;image-rendering:pixelated;break-inside:avoid;page-break-inside:avoid}</style></head><body><img id="print-label" alt="" src="'+image+'"></body></html>';
-}
-function invPrintDocument(label) {
-  const esc=invEscapeHTML;
-  return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><title></title><style>
-  *{box-sizing:border-box}body{font-family:Arial,'Malgun Gothic',sans-serif;margin:24px;background:#edf1f7;color:#14243a;line-height:1.7}
-  .controls{max-width:600px;margin:auto;padding:20px;background:white}.controls button{padding:10px 18px;margin:8px 8px 0 0;cursor:pointer}.warning{color:#a33b00}
-  .preview{display:block;width:80mm;height:50mm;max-width:100%;margin:24px auto;background:white;outline:1px dashed #aaa;image-rendering:pixelated}
-  @media print{@page{size:40mm 25mm;margin:0}.controls{display:none!important}html,body{margin:0!important;padding:0!important;width:40mm;height:25mm;overflow:hidden;background:white}.preview{position:absolute;left:0;top:0;width:40mm!important;height:25mm!important;max-width:none;margin:0;outline:none}}
-  </style></head><body><section class="controls"><h2>TSC DA220 · 40×25mm 감열 롤라벨</h2><p>제품명: ${esc(label.name)}<br>코드: ${esc(label.code)}<br>업체: ${esc(label.vendor||'업체 미등록')}</p><p><strong>인쇄 설정: 용지 40×25mm · 배율 100% · 여백 없음 · 머리글/바닥글 해제</strong><br>미리보기가 1페이지인지 확인하고 인쇄하세요. 날짜·제목·주소가 보이면 머리글/바닥글 설정을 끄세요. 프린터 드라이버도 40×25mm로 설정해야 합니다.</p><p>아래는 2배 확대 미리보기입니다. 실제 출력은 제품명 → 코드 → 바코드 → 업체 순서의 라벨 이미지 한 장만 전송합니다.</p>${label.moduleDots===1?'<p class="warning">긴 코드는 1도트 막대이므로 인쇄 후 스캔 확인이 필요합니다.</p>':''}<button id="label-print">인쇄 미리보기 / 인쇄</button><button id="label-close">닫기</button></section><img id="label-preview" class="preview" alt="${esc(label.name)} · ${esc(label.code)} · ${esc(label.vendor)}" src="${label.image}"></body></html>`;
+function invLabelPDF(gray,geometry) {
+  if(!(gray instanceof Uint8Array)||gray.length!==64000)throw Error('라벨 픽셀 데이터가 올바르지 않습니다.');
+  const encoder=new TextEncoder(),chunks=[],offsets=[0];let size=0;
+  const append=value=>{const bytes=typeof value==='string'?encoder.encode(value):value;chunks.push(bytes);size+=bytes.length;};
+  const object=(id,body)=>{offsets[id]=size;append(id+' 0 obj\n');append(body);append('\nendobj\n');};
+  const w=(40*72/25.4).toFixed(6),h=(25*72/25.4).toFixed(6);
+  let commands='q\n'+w+' 0 0 '+h+' 0 0 cm\n/Label Do\nQ\n';
+  if(!geometry||!/^[01]+$/.test(geometry.bits)||geometry.y<0||geometry.y+geometry.height>200)throw Error('바코드 벡터 데이터가 올바르지 않습니다.');
+  // Native PDF paths for the barcode: no bitmap compression, scaling, or resampling.
+  const pt=72/25.4/8,n=v=>(v*pt).toFixed(6),bottom=200-geometry.y-geometry.height;
+  commands+='q\n1 g\n0 '+n(bottom)+' '+w+' '+n(geometry.height)+' re f\n0 g\n';
+  for(let i=0;i<geometry.bits.length;){if(geometry.bits[i]==='0'){i++;continue;}let end=i+1;while(geometry.bits[end]==='1')end++;
+    commands+=n(geometry.x+(i+10)*geometry.moduleDots)+' '+n(bottom)+' '+n((end-i)*geometry.moduleDots)+' '+n(geometry.height)+' re\n';i=end;}
+  commands+='f\nQ\n';
+  append('%PDF-1.4\n');
+  object(1,'<< /Type /Catalog /Pages 2 0 R /ViewerPreferences << /PrintScaling /None >> >>');
+  object(2,'<< /Type /Pages /Count 1 /Kids [3 0 R] >>');
+  object(3,'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 '+w+' '+h+'] /Resources << /XObject << /Label 5 0 R >> >> /Contents 4 0 R >>');
+  object(4,'<< /Length '+encoder.encode(commands).length+' >>\nstream\n'+commands+'endstream');
+  offsets[5]=size;append('5 0 obj\n<< /Type /XObject /Subtype /Image /Width 320 /Height 200 /ColorSpace /DeviceGray /BitsPerComponent 8 /Interpolate false /Length '+gray.length+' >>\nstream\n');append(gray);append('\nendstream\nendobj\n');
+  const xref=size;append('xref\n0 6\n0000000000 65535 f \n');
+  for(let id=1;id<=5;id++)append(String(offsets[id]).padStart(10,'0')+' 00000 n \n');
+  append('trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF\n');
+  const result=new Uint8Array(size);let cursor=0;for(const chunk of chunks){result.set(chunk,cursor);cursor+=chunk.length;}return result;
 }
 function invOpenPrint(material,code) {
-  const label=invBarcodeLabel(material,code);label.image=invRasterLabel(label);
-  const popup=window.open('','_blank','width=720,height=750');
-  if(!popup)throw Error('팝업이 차단되었습니다. 이 사이트의 팝업을 허용한 뒤 다시 클릭하세요.');
-  const doc=popup.document;doc.open();doc.write(invPrintDocument(label));doc.close();
-  doc.getElementById('label-print').onclick=async()=>{
-    const button=doc.getElementById('label-print');button.disabled=true;
-    try{
-      let frame=doc.getElementById('label-print-frame');
-      if(!frame){frame=doc.createElement('iframe');frame.id='label-print-frame';frame.title='라벨 전용 인쇄';frame.style.cssText='position:fixed;width:1px;height:1px;left:-10000px;top:0;border:0';doc.body.appendChild(frame);}
-      const printDoc=frame.contentDocument;printDoc.open();printDoc.write(invPrintOnlyDocument(label.image));printDoc.close();
-      const image=printDoc.getElementById('print-label');
-      if(image.decode)await image.decode();
-      else if(!image.complete)await new Promise((resolve,reject)=>{image.onload=resolve;image.onerror=()=>reject(Error('라벨 이미지 로딩 실패'));});
-      frame.contentWindow.focus();frame.contentWindow.print();
-    }catch(e){popup.alert('인쇄 준비 실패: '+e.message);}finally{button.disabled=false;}
-  };
-  doc.getElementById('label-close').onclick=()=>popup.close();
+  const label=invBarcodeLabel(material,code);invRasterLabel(label);
+  const pdf=invLabelPDF(label.gray,label.barGeometry),url=URL.createObjectURL(new Blob([pdf],{type:'application/pdf'}));
+  const popup=window.open(url,'_blank');
+  if(!popup){URL.revokeObjectURL(url);throw Error('팝업이 차단되었습니다. 이 사이트의 팝업을 허용한 뒤 다시 클릭하세요.');}
+  setTimeout(()=>URL.revokeObjectURL(url),600000);
 }
 const invRows = ms => ms.flatMap(m => (m.stocktakeEntries || []).map(r => ({...r,location:invNorm(r.location),matId:m.id}))).sort((a,b)=>a.date.localeCompare(b.date)||(a.sequence-b.sequence)||a.at.localeCompare(b.at)||a.id.localeCompare(b.id));
 function invNeedsSurvey(m,date) {
@@ -1503,7 +1511,7 @@ function App({initSt,user,onSignOut}) {
   }
   const dbCols=[['name','원료명',m=>h('button',{className:'text-button',onClick:()=>setForm({...m})},m.name)],['oldCode','기존코드',m=>m.oldCode?h('button',{className:'text-button',title:'40×25mm 바코드 라벨 인쇄',onClick:()=>run(()=>invOpenPrint(m,m.oldCode))},m.oldCode):''],['newCode','신규코드',m=>m.newCode?h('button',{className:'text-button',title:'40×25mm 바코드 라벨 인쇄',onClick:()=>run(()=>invOpenPrint(m,m.newCode))},m.newCode):''],['manufacturer','제조사'],['vendor','공급사'],['kg','현재재고(kg)',m=>h('button',{className:'text-button',disabled:busy,'aria-label':m.name+' 현재재고 수정',title:m.inventoryStockOverride?'수동 수정 재고 · 클릭하여 수정':'클릭하여 수정',onClick:()=>setStockEdit({id:m.id,value:String(invLatest(m).kg)})},invLatest(m).kg.toFixed(2))],['date','최근조사일',m=>invLatest(m).date||'미조사'],['locations','위치별중량',m=>invLatest(m).locations],['history','이력',m=>h('button',{onClick:()=>{setSort({key:'',dir:1});setHistoryId(m.id);}},`이력 보기 (${(m.stocktakeEntries||[]).length}건)`)]];
   dbCols.unshift(['select',h('input',{type:'checkbox','aria-label':'현재 조회목록 전체 선택',disabled:busy||!filtered.length,checked:filtered.length>0&&selectedIds.length===filtered.length,onClick:e=>e.stopPropagation(),onKeyDown:e=>e.stopPropagation(),onChange:e=>setCheckedIds(e.target.checked?filtered.map(m=>m.id):[])}),m=>h('input',{type:'checkbox','aria-label':m.name+' 선택',disabled:busy,checked:checkedIds.includes(m.id),onChange:e=>setCheckedIds(ids=>e.target.checked?[...new Set([...ids,m.id])]:ids.filter(id=>id!==m.id))})]);
-  return h('div',{className:'inventory-app'},h('header',null,h('strong',null,'재고조사'),h('span',null,'v2026.12.03.1'),h('small',null,user?.email),h('button',{onClick:()=>run(()=>{const b=new Blob([JSON.stringify({...initSt,materials:ms},null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='재고관리_백업_'+today+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000);})},'전체 백업'),h('button',{disabled:busy,onClick:onSignOut},'로그아웃')),
+  return h('div',{className:'inventory-app'},h('header',null,h('strong',null,'재고조사'),h('span',null,'v2026.12.03.2'),h('small',null,user?.email),h('button',{onClick:()=>run(()=>{const b=new Blob([JSON.stringify({...initSt,materials:ms},null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='재고관리_백업_'+today+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000);})},'전체 백업'),h('button',{disabled:busy,onClick:onSignOut},'로그아웃')),
     h('nav',null,[['db','원료DB'],['scan','재고조사'],['results','재고조사 결과']].map(([key,label])=>h('button',{className:page===key?'active':'',key,onClick:()=>{setPage(key);setSort({key:'',dir:1});}},label))),
     h('main',null,h('div',{className:'notice',role:'status'},notice||'중량 단위: kg · 소수점 둘째 자리 표시 · 조사 내역은 서버 저장 후 표시됩니다.'),
     page==='db'&&h(React.Fragment,null,h('div',{className:'toolbar'},h('h1',null,'원료DB'),h('span',null,`${active.length}종`),h('input',{placeholder:'원료명·기존코드·신규코드·업체 검색',value:q,onChange:e=>setQ(e.target.value)}),h('button',{onClick:()=>setForm({name:'',oldCode:'',newCode:'',manufacturer:'',vendor:'',spec:'',inventoryNote:''})},'원료 추가'),h('button',{onClick:()=>run(()=>invDownload('원료DB_'+today,[['원료DB',[invHeaders,...invDBRows(ms)]]]))},'내보내기'),h('button',{disabled:busy,onClick:()=>fileRef.current.click()},'업로드'),h('button',{disabled:busy||!active.length,onClick:()=>zeroStocks(true),style:{color:'#b91c1c'}},'리셋 (전체 원료 0)'),h('input',{hidden:true,type:'file',accept:'.xlsx,.xls',ref:fileRef,onChange:importFile})),h('p',null,'현재재고 숫자를 누르면 직접 수정할 수 있습니다. 수동 수정은 조사결과를 변경하지 않으며 다음 조사 등록 시 최신 조사일 합계로 대체됩니다. 업로드 시 재고·조사일·이력 열은 변경하지 않습니다.'),dbFilterBar(),surveyFilter==='stale'&&h('p',null,`${surveySince} 당일의 조사결과가 없는 원료입니다. 다른 날짜에 조사했거나 현재재고를 수동 수정한 원료도 해당 날짜의 조사결과가 없으면 표시합니다. 표 맨 앞 체크박스로 조회목록을 전체 선택한 뒤 중량을 0으로 설정할 수 있습니다. 과거 조사 내역은 유지됩니다.`),table(dbCols,filtered.map(m=>({...m,...invLatest(m)})))),
