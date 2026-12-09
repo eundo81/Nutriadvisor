@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>재고조사 | v2026.12.07.2</title>
+<title>재고조사 | v2026.12.10.1</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
@@ -923,7 +923,7 @@ function LoginPage({
       color: "#888",
       marginBottom: 32
     }
-  }, "재고조사 · v2026.12.07.2"), /*#__PURE__*/React.createElement("button", {
+  }, "재고조사 · v2026.12.10.1"), /*#__PURE__*/React.createElement("button", {
     style: {
       width: "100%",
       padding: "11px 0",
@@ -1076,7 +1076,7 @@ function AuthWrapper() {
       console.log("checkAccess user:", u.email);
       const {data:role,error:roleError}=await sb.rpc('inventory_my_role');
       if(roleError)throw Error('사용자 권한 확인 실패. user-management.sql 서버 설정을 확인하세요: '+roleError.message);
-      if (!["admin","user"].includes(role)) {
+      if (!["admin","user","viewer"].includes(role)) {
         setAuthState("denied");
         return;
       }
@@ -1104,7 +1104,7 @@ function AuthWrapper() {
         const {data:role,error}=await sb.rpc('inventory_my_role');
         if(cancelled)return;
         if(error){setUserRole(null);setDbSt(null);setAuthError('사용자 권한을 확인할 수 없습니다. 다시 로그인하세요.');setAuthState('error');}
-        else if(!['admin','user'].includes(role)){setUserRole(null);setDbSt(null);setAuthState('denied');}
+        else if(!['admin','user','viewer'].includes(role)){setUserRole(null);setDbSt(null);setAuthState('denied');}
         else setUserRole(role);
       } finally {checking=false;}
     };
@@ -1218,13 +1218,13 @@ function InventoryUsers({user,userRole}) {
   const shown=rows.filter(r=>r.email.toLowerCase().includes(query.toLowerCase())).sort((a,b)=>sort.dir*String(a[sort.key]).localeCompare(String(b[sort.key]),'ko'));
   function heading(key,label){return h('th',{key,tabIndex:0,onClick:()=>setSort({key,dir:sort.key===key?-sort.dir:1}),onKeyDown:e=>{if(e.key==='Enter')setSort({key,dir:sort.key===key?-sort.dir:1});}},label,sort.key===key?(sort.dir===1?' ▲':' ▼'):'');}
   return h('section',null,h('div',{className:'toolbar'},h('h1',null,'사용자 관리'),h('input',{value:query,placeholder:'이메일 검색','aria-label':'사용자 이메일 검색',onChange:e=>setQuery(e.target.value)}),h('button',{disabled:busy,onClick:()=>run(load)},'새로고침')),
-    h('p',null,'등록된 이메일의 Google 계정으로 로그인할 수 있습니다. 일반 사용자는 원료DB와 재고조사 기능을 사용하며, 사용자 관리는 관리자만 가능합니다. 이메일 계정 자체를 생성하거나 초대 메일을 보내지는 않습니다.'),
+    h('p',null,'등록된 이메일의 Google 계정으로 로그인할 수 있습니다. 일반 사용자는 사용자 관리 외 모든 기능을 사용할 수 있습니다. 조회 전용은 조회·검색·다운로드·인쇄만 가능하며 입력·수정·삭제할 수 없습니다. 사용자 관리는 관리자만 가능합니다. 이메일 계정 자체를 생성하거나 초대 메일을 보내지는 않습니다.'),
     h('form',{className:'scan-form',onSubmit:e=>{e.preventDefault();run(async()=>{const normalized=invUserEmail(email);if(rows.some(r=>r.email.toLowerCase()===normalized))throw Error('이미 등록된 이메일입니다. 아래 목록에서 권한을 변경하세요.');await invUserRPC('inventory_add_user',{p_email:normalized,p_role:role});await load();setEmail('');setRole('user');setMessage('사용자를 추가했습니다. 해당 이메일로 Google 로그인하세요.');});}},
       h('label',null,'Google 로그인 이메일',h('input',{type:'email',required:true,value:email,disabled:busy||!ready,onChange:e=>setEmail(e.target.value),placeholder:'user@gmail.com'})),
-      h('label',null,'권한',h('select',{value:role,disabled:busy||!ready,onChange:e=>setRole(e.target.value)},h('option',{value:'user'},'일반 사용자'),h('option',{value:'admin'},'관리자'))),h('button',{type:'submit',disabled:busy||!ready},'사용자 추가')),
+      h('label',null,'권한',h('select',{value:role,disabled:busy||!ready,onChange:e=>setRole(e.target.value)},h('option',{value:'user'},'일반 사용자'),h('option',{value:'viewer'},'조회 전용'),h('option',{value:'admin'},'관리자'))),h('button',{type:'submit',disabled:busy||!ready},'사용자 추가')),
     message&&h('p',{role:'status',className:'notice'},message),
     h('p',null,'본인 계정의 관리자 해제 및 삭제는 할 수 없습니다. 다른 사용자의 권한 변경은 해당 사용자의 다음 권한 확인 시 화면에 반영됩니다. 삭제하면 서버의 원료 데이터 접근 권한은 즉시 해제되며, 기존 조사 기록은 유지됩니다.'),
-    h('div',{className:'table-wrap'},h('table',null,h('thead',null,h('tr',null,heading('email','이메일'),heading('role','권한'),h('th',null,'접속 권한 삭제'))),h('tbody',null,shown.map(r=>h('tr',{key:r.email},h('td',null,r.email,r.email.toLowerCase()===self?' (본인)':''),h('td',null,h('select',{'aria-label':r.email+' 권한',value:r.role,disabled:busy||r.email.toLowerCase()===self,onChange:e=>{const next=e.target.value;if(!confirm(r.email+' 계정을 '+(next==='admin'?'관리자':'일반 사용자')+'로 변경할까요?'))return;run(async()=>{await invUserRPC('inventory_set_user_role',{p_email:r.email,p_role:next});await load();setMessage('권한을 변경했습니다.');});}},h('option',{value:'user'},'일반 사용자'),h('option',{value:'admin'},'관리자'))),h('td',null,h('button',{disabled:busy||r.email.toLowerCase()===self,onClick:()=>{if(confirm(r.email+' 계정의 접속 권한을 삭제할까요? 조사 기록은 삭제되지 않습니다.'))run(async()=>{await invUserRPC('inventory_remove_user',{p_email:r.email});await load();setMessage('접속 권한을 삭제했습니다.');});}},'삭제')))),!shown.length&&h('tr',null,h('td',{colSpan:3,className:'empty'},busy?'불러오는 중…':ready?'등록된 사용자가 없습니다.':'사용자 목록을 불러오지 못했습니다. 서버 설정을 확인하세요.'))))));
+    h('div',{className:'table-wrap'},h('table',null,h('thead',null,h('tr',null,heading('email','이메일'),heading('role','권한'),h('th',null,'접속 권한 삭제'))),h('tbody',null,shown.map(r=>h('tr',{key:r.email},h('td',null,r.email,r.email.toLowerCase()===self?' (본인)':''),h('td',null,h('select',{'aria-label':r.email+' 권한',value:r.role,disabled:busy||r.email.toLowerCase()===self,onChange:e=>{const next=e.target.value;if(!confirm(r.email+' 계정을 '+(next==='admin'?'관리자':next==='viewer'?'조회 전용':'일반 사용자')+'로 변경할까요?'))return;run(async()=>{await invUserRPC('inventory_set_user_role',{p_email:r.email,p_role:next});await load();setMessage('권한을 변경했습니다.');});}},h('option',{value:'user'},'일반 사용자'),h('option',{value:'viewer'},'조회 전용'),h('option',{value:'admin'},'관리자'))),h('td',null,h('button',{disabled:busy||r.email.toLowerCase()===self,onClick:()=>{if(confirm(r.email+' 계정의 접속 권한을 삭제할까요? 조사 기록은 삭제되지 않습니다.'))run(async()=>{await invUserRPC('inventory_remove_user',{p_email:r.email});await load();setMessage('접속 권한을 삭제했습니다.');});}},'삭제')))),!shown.length&&h('tr',null,h('td',{colSpan:3,className:'empty'},busy?'불러오는 중…':ready?'등록된 사용자가 없습니다.':'사용자 목록을 불러오지 못했습니다. 서버 설정을 확인하세요.'))))));
 }
 
 // Inventory-only UI. History stays in each existing materials.data record.
@@ -1484,7 +1484,43 @@ async function invSaveMaterials(before,after) {
   const result=await sb.from('materials').upsert(changed.map(m=>({id:m.id,data:m,updated_at:new Date().toISOString()})),{onConflict:'id'});
   if(result.error)throw Error(result.error.message);
 }
+function invChangeEntryLocation(materials,row,value,operator,at=new Date().toISOString()) {
+  const location=invNorm(value);
+  if(!location)throw Error('위치를 입력하세요.');
+  if(materials.some(m=>!m.inventoryArchived&&invCodes(m).includes(location)))throw Error('원료코드는 위치로 지정할 수 없습니다.');
+  let found=false;
+  const result=materials.map(m=>{
+    if(m.id!==row.matId)return m;
+    const entry=(m.stocktakeEntries||[]).find(r=>r.id===row.id);
+    if(!entry)throw Error('조사 기록을 찾을 수 없습니다.');
+    found=true;
+    return {...m,stocktakeEntries:m.stocktakeEntries.map(r=>r.id===row.id?{...r,location,editedAt:at,editedBy:operator}:r),
+      stocktakeEntryChanges:[...(m.stocktakeEntryChanges||[]),{id:entry.id,beforeLocation:entry.location,location,at,operator}]};
+  });
+  if(!found)throw Error('원료를 찾을 수 없습니다.');
+  return result;
+}
+function InventoryLocationCell({row,busy,onSave}) {
+  const [value,setValue]=useState(row.location),[error,setError]=useState('');
+  const pending=useRef(false);
+  useEffect(()=>{setValue(row.location);setError('');},[row.id,row.location]);
+  return h('div',null,h('input',{value,disabled:busy,'aria-label':`순번 ${row.sequence} 위치 수정`,title:'위치 입력 후 Enter로 저장 · Esc로 취소',style:{width:130},onChange:e=>setValue(e.target.value),onKeyDown:async e=>{
+    if(e.key==='Escape'){e.preventDefault();setValue(row.location);setError('');return;}
+    if(e.key!=='Enter'||e.nativeEvent?.isComposing||pending.current||busy)return;
+    e.preventDefault();e.stopPropagation();
+    const location=invNorm(e.currentTarget.value);
+    if(!location){setError('위치를 입력하세요.');return;}
+    if(location===row.location){setValue(location);return;}
+    pending.current=true;try{if(await onSave(row,location)){setValue(location);setError('');}else setError('저장되지 않았습니다. 입력을 확인하세요.');}catch(err){setError(err.message);}finally{pending.current=false;}
+  }}),error&&h('small',{role:'alert'},error));
+}
 function App({initSt,user,userRole,onSignOut}) {
+  const canWrite=['admin','user'].includes(userRole);
+  const h=(type,props,...children)=>{
+    if(!canWrite&&type==='form')return React.createElement('form',{...props,onSubmit:e=>e.preventDefault()},React.createElement('fieldset',{disabled:true,style:{border:0,padding:0,margin:0}},...children));
+    if(!canWrite&&type==='button'&&children.some(c=>typeof c==='string'&&/^(원료 추가|업로드|리셋 \(|삭제|선택 원료 중량|위치코드 설정|전체 업데이트|저장)/.test(c)))props={...props,disabled:true};
+    return React.createElement(type,props,...children);
+  };
   const [ms,setMs]=useState(initSt.materials),[page,setPage]=useState('db'),[busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[q,setQ]=useState('');
   const [location,setLocation]=useState(''),[code,setCode]=useState(''),[weight,setWeight]=useState('');
   const [date,setDate]=useState(invDate()),[tab,setTab]=useState('date'),[form,setForm]=useState(null),[upload,setUpload]=useState(null);
@@ -1499,6 +1535,7 @@ function App({initSt,user,userRole,onSignOut}) {
   useEffect(()=>{const t=setInterval(()=>setToday(invDate()),10000);return()=>{clearInterval(t);clearTimeout(scanTimer.current);};},[]);
   useEffect(()=>{const warn=e=>{if(lock.current){e.preventDefault();e.returnValue='저장 중';}};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn);},[]);
   const commit=async next=>{
+    if(!canWrite){setNotice('조회 전용 계정은 데이터를 변경할 수 없습니다.');return false;}
     if(lock.current)return false;lock.current=true;setBusy(true);setNotice('저장 중…');
     try{await invSaveMaterials(ms,next);setMs(next);persist({...initSt,materials:next});setNotice('서버에 저장되었습니다.');return true;}
     catch(e){setNotice('저장 실패 — 입력은 등록되지 않았습니다: '+e.message);return false;}
@@ -1541,6 +1578,9 @@ function App({initSt,user,userRole,onSignOut}) {
   async function editEntry(r,kg){
     try{return await commit(invChangeEntry(ms,r,kg,user?.email||''));}catch(e){setNotice(e.message);return false;}
   }
+  async function editLocation(r,location){
+    try{return await commit(invChangeEntryLocation(ms,r,location,user?.email||''));}catch(e){setNotice(e.message);return false;}
+  }
   async function deleteEntry(r){
     if(!confirm(`${r.date} · ${r.location} · ${r.name} · ${r.kg.toFixed(2)}kg\n이 조사 기록을 삭제할까요? 합계와 재고가 다시 계산됩니다.`))return;
     try{await commit(invChangeEntry(ms,r,null,user?.email||''));}catch(e){setNotice(e.message);}
@@ -1550,7 +1590,7 @@ function App({initSt,user,userRole,onSignOut}) {
   function duplicate(r,rs){const a=rs.filter(x=>x.matId===r.matId),same=a.filter(x=>x.location===r.location);return same.length>1?`동일 위치 ${same.length}회 / 원료 ${a.length}회`:a.length>1?`원료 ${a.length}회`:'';}
   function sorted(rows){if(!sort.key)return rows;return [...rows].sort((a,b)=>{const x=a[sort.key]??'',y=b[sort.key]??'';return sort.dir*(typeof x==='number'&&typeof y==='number'?x-y:String(x).localeCompare(String(y),'ko',{numeric:true}));});}
   function table(cols,rows){return h('div',{className:'table-wrap'},h('table',null,h('thead',null,h('tr',null,cols.map(([key,label])=>h('th',{key,onClick:()=>setSort({key,dir:sort.key===key?-sort.dir:1}),tabIndex:0,onKeyDown:e=>{if(e.key==='Enter')setSort({key,dir:sort.key===key?-sort.dir:1});}},label,sort.key===key?(sort.dir===1?' ▲':' ▼'):'')))),h('tbody',null,rows.length?sorted(rows).map((r,i)=>h('tr',{key:r.id||i,className:r.excluded?'excluded':''},cols.map(([key,,render])=>h('td',{key},render?render(r):r[key])))):h('tr',null,h('td',{colSpan:cols.length,className:'empty'},'표시할 데이터가 없습니다.')))) );}
-  const detailCols=[['sequence','순번'],['at','등록시각',r=>new Date(r.at).toLocaleTimeString('ko-KR',{timeZone:'Asia/Seoul'})],['location','위치'],['code','스캔코드'],['name','원료명'],['kg','중량(kg)',r=>h(InventoryWeightCell,{row:r,busy,onSave:editEntry})],['vendor','공급사'],['duplicate','반복스캔',r=>duplicate(r,page==='scan'?todays:selected)],['actions','삭제',r=>h('button',{disabled:busy,onClick:()=>deleteEntry(r)},'삭제')]];
+  const detailCols=[['sequence','순번'],['at','등록시각',r=>new Date(r.at).toLocaleTimeString('ko-KR',{timeZone:'Asia/Seoul'})],['location','위치',r=>canWrite?h(InventoryLocationCell,{row:r,busy,onSave:editLocation}):r.location],['code','스캔코드'],['name','원료명'],['kg','중량(kg)',r=>canWrite?h(InventoryWeightCell,{row:r,busy,onSave:editEntry}):r.kg.toFixed(2)],['vendor','공급사'],['duplicate','반복스캔',r=>duplicate(r,page==='scan'?todays:selected)],...(canWrite?[['actions','삭제',r=>h('button',{disabled:busy,onClick:()=>deleteEntry(r)},'삭제')]]:[])];
   const run=fn=>{try{fn();}catch(e){setNotice(e.message);}};
   async function importFile(e){try{if(!window.XLSX)throw Error('엑셀 라이브러리가 준비되지 않았습니다.');const file=e.target.files[0];if(!file)return;const wb=XLSX.read(await file.arrayBuffer(),{type:'array'});const data=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:'',raw:false});const next=invImport(data,ms);setUpload(next);setNotice('업로드 검증 완료. 변경 내용을 확인하고 전체 업데이트를 눌러 주세요.');}catch(err){setNotice('업로드 오류: '+err.message);}finally{e.target.value='';}}
   const active=ms.filter(m=>!m.inventoryArchived),filtered=active.filter(m=>[m.name,m.oldCode,m.newCode,m.vendor,m.manufacturer].some(v=>String(v||'').toLowerCase().includes(q.toLowerCase()))).filter(m=>surveyFilter==='all'||(surveyFilter==='never'?!invLatest(m).date:invNeedsSurvey(m,surveySince)));
@@ -1580,9 +1620,9 @@ function App({initSt,user,userRole,onSignOut}) {
     if(!confirm(`${entire?'원료DB 전체':'현재 조회목록에서 선택한'} ${ids.length}종을 삭제할까요?\n삭제한 원료는 원료DB와 스캔 대상에서 제외됩니다.\n과거 재고조사 기록은 보존되므로 이력까지 완전히 초기화하는 기능은 아닙니다.\n체크하지 않은 원료는 변경되지 않습니다. 삭제 전 전체 백업을 권장합니다.`))return;
     if(await commit(invArchiveMaterials(ms,ids,user?.email||''))){setCheckedIds([]);setNotice(`${ids.length}종을 원료DB에서 삭제했습니다. 과거 재고조사 기록은 보존되었습니다.`);}
   }
-  const dbCols=[['name','원료명',m=>h('button',{className:'text-button',onClick:()=>setForm({...m})},m.name)],['oldCode','기존코드',m=>m.oldCode?h('button',{className:'text-button',title:'40×25mm 바코드 라벨 인쇄',onClick:()=>run(()=>invOpenPrint(m,m.oldCode))},m.oldCode):''],['newCode','신규코드',m=>m.newCode?h('button',{className:'text-button',title:'40×25mm 바코드 라벨 인쇄',onClick:()=>run(()=>invOpenPrint(m,m.newCode))},m.newCode):''],['manufacturer','제조사'],['vendor','공급사'],['kg','현재재고(kg)',m=>h('button',{className:'text-button',disabled:busy,'aria-label':m.name+' 현재재고 수정',title:m.inventoryStockOverride?'수동 수정 재고 · 클릭하여 수정':'클릭하여 수정',onClick:()=>setStockEdit({id:m.id,value:String(invLatest(m).kg)})},invLatest(m).kg.toFixed(2))],['date','최근조사일',m=>invLatest(m).date||'미조사'],['locations','위치별중량',m=>invLatest(m).locations],['history','이력',m=>h('button',{onClick:()=>{setSort({key:'',dir:1});setHistoryId(m.id);}},`이력 보기 (${(m.stocktakeEntries||[]).length}건)`)]];
+  const dbCols=[['name','원료명',m=>h('button',{className:'text-button',disabled:!canWrite,onClick:()=>setForm({...m})},m.name)],['oldCode','기존코드',m=>m.oldCode?h('button',{className:'text-button',title:'45×25mm 바코드 라벨 인쇄',onClick:()=>run(()=>invOpenPrint(m,m.oldCode))},m.oldCode):''],['newCode','신규코드',m=>m.newCode?h('button',{className:'text-button',title:'45×25mm 바코드 라벨 인쇄',onClick:()=>run(()=>invOpenPrint(m,m.newCode))},m.newCode):''],['manufacturer','제조사'],['vendor','공급사'],['kg','현재재고(kg)',m=>h('button',{className:'text-button',disabled:busy||!canWrite,'aria-label':m.name+' 현재재고 수정',title:m.inventoryStockOverride?'수동 수정 재고 · 클릭하여 수정':'클릭하여 수정',onClick:()=>setStockEdit({id:m.id,value:String(invLatest(m).kg)})},invLatest(m).kg.toFixed(2))],['date','최근조사일',m=>invLatest(m).date||'미조사'],['locations','위치별중량',m=>invLatest(m).locations],['history','이력',m=>h('button',{onClick:()=>{setSort({key:'',dir:1});setHistoryId(m.id);}},`이력 보기 (${(m.stocktakeEntries||[]).length}건)`)]];
   dbCols.unshift(['select',h('input',{type:'checkbox','aria-label':'현재 조회목록 전체 선택',disabled:busy||!filtered.length,checked:filtered.length>0&&selectedIds.length===filtered.length,onClick:e=>e.stopPropagation(),onKeyDown:e=>e.stopPropagation(),onChange:e=>setCheckedIds(e.target.checked?filtered.map(m=>m.id):[])}),m=>h('input',{type:'checkbox','aria-label':m.name+' 선택',disabled:busy,checked:checkedIds.includes(m.id),onChange:e=>setCheckedIds(ids=>e.target.checked?[...new Set([...ids,m.id])]:ids.filter(id=>id!==m.id))})]);
-  return h('div',{className:'inventory-app'},h('header',null,h('strong',null,'재고조사'),h('span',null,'v2026.12.07.2'),h('small',null,user?.email),h('button',{onClick:()=>run(()=>{const b=new Blob([JSON.stringify({...initSt,materials:ms},null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='재고관리_백업_'+today+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000);})},'전체 백업'),h('button',{disabled:busy,onClick:onSignOut},'로그아웃')),
+  return h('div',{className:'inventory-app'},h('header',null,h('strong',null,'재고조사'),h('span',null,'v2026.12.10.1'),h('small',null,user?.email),h('button',{onClick:()=>run(()=>{const b=new Blob([JSON.stringify({...initSt,materials:ms},null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='재고관리_백업_'+today+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000);})},'전체 백업'),h('button',{disabled:busy,onClick:onSignOut},'로그아웃')),
     h('nav',null,[['db','원료DB'],['scan','재고조사'],['results','재고조사 결과'],...(userRole==='admin'?[['users','사용자 관리']]:[])].map(([key,label])=>h('button',{className:page===key?'active':'',key,onClick:()=>{setPage(key);setSort({key:'',dir:1});}},label))),
     h('main',null,h('div',{className:'notice',role:'status'},notice||'중량 단위: kg · 소수점 둘째 자리 표시 · 조사 내역은 서버 저장 후 표시됩니다.'),
     page==='users'&&userRole==='admin'&&h(InventoryUsers,{user,userRole}),
