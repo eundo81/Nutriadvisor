@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>재고조사 | v2026.12.22.4</title>
+<title>재고조사 | v2026.12.22.5</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
@@ -969,7 +969,7 @@ function LoginPage({
       color: "#888",
       marginBottom: 32
     }
-  }, "재고조사 · v2026.12.22.4"), /*#__PURE__*/React.createElement("button", {
+  }, "재고조사 · v2026.12.22.5"), /*#__PURE__*/React.createElement("button", {
     style: {
       width: "100%",
       padding: "11px 0",
@@ -1368,20 +1368,30 @@ function assetLabel(asset,size){
   const large=size===1,w=large?800:360,ht=large?560:200,canvas=document.createElement('canvas');canvas.width=w;canvas.height=ht;
   const ctx=canvas.getContext('2d');if(!ctx)throw Error('라벨 렌더링을 시작할 수 없습니다.');
   ctx.fillStyle='white';ctx.fillRect(0,0,w,ht);ctx.fillStyle='black';ctx.strokeStyle='black';ctx.textBaseline='middle';
-  const text=(value,x,y,width,height,font=22,bold=false,lines=1)=>{let fit;for(let preferred=font;preferred>=9;preferred--){const candidate=invLabelText(ctx,value,width-10,lines,bold,preferred);if(candidate.lines.length*(candidate.size+1)<=height-2){fit=candidate;break;}}if(!fit)throw Error('라벨에 내용이 너무 깁니다. 비고·명칭을 줄이거나 대형 라벨을 사용하세요.');ctx.font=(bold?'bold ':'')+fit.size+'px Arial,"Malgun Gothic",sans-serif';ctx.textAlign='left';fit.lines.forEach((line,i)=>ctx.fillText(line,x+5,y+(height-fit.lines.length*(fit.size+1))/2+(i+.5)*(fit.size+1)));};
-  const cell=(label,value,y,height,font=22)=>{const x=large?16:4,left=large?235:87,right=w-x;ctx.lineWidth=large?1.5:1;ctx.strokeRect(x,y,right-x,height);ctx.beginPath();ctx.moveTo(left,y);ctx.lineTo(left,y+height);ctx.stroke();text(label,x,y,left-x,height,font);text(value,left,y,right-left,height,font,false,2);};
+  const text=(value,x,y,width,height,font=22,bold=false,lines=1,center=false)=>{
+    let fit;
+    if(large){
+      // Same font family, size and weight in every large-label cell; wrap, never shrink individual cells.
+      ctx.font='22px Arial,"Malgun Gothic",sans-serif';const parts=[];let line='';
+      for(const c of String(value||'').replace(/\s+/g,' ').trim()){if(line&&ctx.measureText(line+c).width>width-10){parts.push(line);line=c;}else line+=c;}if(line)parts.push(line);
+      fit={lines:parts,size:22};if(parts.length>lines||parts.length*23>height-2)throw Error('대형 라벨의 동일 글꼴 크기로 표시하기에는 내용이 너무 깁니다. 비고 또는 명칭을 줄여 주세요.');
+    }else for(let preferred=font;preferred>=9;preferred--){const candidate=invLabelText(ctx,value,width-10,lines,bold,preferred);if(candidate.lines.length*(candidate.size+1)<=height-2){fit=candidate;break;}}
+    if(!fit)throw Error('라벨에 내용이 너무 깁니다. 비고·명칭을 줄이거나 대형 라벨을 사용하세요.');ctx.font=(!large&&bold?'bold ':'')+fit.size+'px Arial,"Malgun Gothic",sans-serif';ctx.textAlign=center?'center':'left';fit.lines.forEach((line,i)=>ctx.fillText(line,center?x+width/2:x+5,y+(height-fit.lines.length*(fit.size+1))/2+(i+.5)*(fit.size+1)));
+  };
+  const cell=(label,value,y)=>{const x=16,left=235,right=784,height=56;ctx.lineWidth=1.5;ctx.strokeRect(x,y,right-x,height);ctx.beginPath();ctx.moveTo(left,y);ctx.lineTo(left,y+height);ctx.stroke();text(label,x,y,left-x,height);text(value,left,y,right-left,height,22,false,2);};
   let geometry;
   const barcode=invBarcodeLabel({name:asset.name},asset.code),units=barcode.bits.length+20;
   if(large){
-    cell('관리번호',asset.code,16,48,24);cell('품명',asset.name,64,56,24);cell('구입처/모델명',[asset.vendor,asset.model].filter(Boolean).join(' / '),120,64,22);cell('구입일자',asset.purchaseDate||'미등록',184,48,24);
-    const x=16,left=235,right=784,y=232,height=88;ctx.strokeRect(x,y,right-x,height);ctx.beginPath();ctx.moveTo(left,y);ctx.lineTo(left,y+height);ctx.moveTo(left,y+44);ctx.lineTo(right,y+44);ctx.moveTo(left+70,y);ctx.lineTo(left+70,y+height);ctx.stroke();text('관리자',x,y,left-x,height,24);text('정',left,y,70,44,24);text('이지혜',left+70,y,right-left-70,44,24);text('부',left,y+44,70,44,24);text('이은상',left+70,y+44,right-left-70,44,24);
-    cell('비고',asset.note||'',320,70,21);
+    cell('관리번호',asset.code,16);cell('품명',asset.name,72);cell('구입처/모델명',[asset.vendor,asset.model].filter(Boolean).join(' / '),128);cell('구입일자',asset.purchaseDate||'미등록',184);
+    const x=16,left=235,right=784,y=240,height=112;ctx.strokeRect(x,y,right-x,height);ctx.beginPath();ctx.moveTo(left,y);ctx.lineTo(left,y+height);ctx.moveTo(left,y+56);ctx.lineTo(right,y+56);ctx.moveTo(left+70,y);ctx.lineTo(left+70,y+height);ctx.stroke();text('관리자',x,y,left-x,height);text('정',left,y,70,56);text('이지혜',left+70,y,right-left-70,56);text('부',left,y+56,70,56);text('이은상',left+70,y+56,right-left-70,56);
+    cell('비고',asset.note||'',352);
     // Original register numbers are retained in DB, not substituted for unique barcode.
-    text([asset.managementNo,asset.controlNo].filter(Boolean).join(' / '),16,390,768,30,17);
-    const moduleDots=2;geometry={x:(w-units*moduleDots)/2,y:424,height:90,moduleDots,bits:barcode.bits};text(asset.code,geometry.x,518,units*moduleDots,26,22,true);
+    text([asset.managementNo,asset.controlNo].filter(Boolean).join(' / '),16,410,768,30);
+    const moduleDots=2;geometry={x:(w-units*moduleDots)/2,y:452,height:92,moduleDots,bits:barcode.bits};
   }else{
-    cell('관리번호',asset.code,3,23,14);cell('품명',asset.name,26,29,14);cell('구입처/모델',[asset.vendor,asset.model].filter(Boolean).join(' / '),55,29,12);cell('구입일자',asset.purchaseDate||'미등록',84,21,12);cell('관리자','정 이지혜 / 부 이은상',105,21,12);cell('비고',asset.note||'',126,22,11);
-    geometry={x:(w-units*barcode.moduleDots)/2,y:151,height:35,moduleDots:barcode.moduleDots,bits:barcode.bits};text(asset.code,geometry.x,186,units*barcode.moduleDots,13,11,true);
+    text(asset.name||'품명 미등록',4,5,352,60,28,true,2,true);
+    geometry={x:(w-units*barcode.moduleDots)/2,y:72,height:88,moduleDots:barcode.moduleDots,bits:barcode.bits};
+    text(asset.code,4,166,352,28,24,true,1,true);
   }
   if(geometry.x<4||geometry.x+(units*geometry.moduleDots)>w-4)throw Error('바코드가 라벨 폭을 넘습니다. 더 짧은 자산코드를 사용하세요.');
   const rgba=ctx.getImageData(0,0,w,ht).data,gray=new Uint8Array(w*ht);for(let i=0;i<gray.length;i++)gray[i]=rgba[i*4];
@@ -1391,13 +1401,13 @@ function assetPDF(input){
   const labels=Array.isArray(input)?input:[input];if(!labels.length)throw Error('출력할 자산을 선택하세요.');
   const encoder=new TextEncoder(),chunks=[],offsets=[0];let size=0;
   const append=s=>{const b=typeof s==='string'?encoder.encode(s):s;chunks.push(b);size+=b.length;};const obj=(id,s)=>{offsets[id]=size;append(id+' 0 obj\n'+s+'\nendobj\n');};
-  append('%PDF-1.4\n');obj(1,'<< /Type /Catalog /Pages 2 0 R /ViewerPreferences << /PrintScaling /None >> >>');obj(2,`<< /Type /Pages /Count ${labels.length} /Kids [${labels.map((_,i)=>(3+i*3)+' 0 R').join(' ')}] >>`);
+  append('%PDF-1.4\n');obj(1,'<< /Type /Catalog /Pages 2 0 R /ViewerPreferences << /PrintScaling /None /PickTrayByPDFSize true >> >>');obj(2,`<< /Type /Pages /Count ${labels.length} /Kids [${labels.map((_,i)=>(3+i*3)+' 0 R').join(' ')}] >>`);
   labels.forEach((label,index)=>{
   const {gray,geometry:g,w,ht,width,height}=label,pageId=3+index*3,contentId=pageId+1,imageId=pageId+2;
   const pt=72/25.4/8,n=v=>(v*pt).toFixed(6),pw=(width*72/25.4).toFixed(6),ph=(height*72/25.4).toFixed(6),bottom=ht-g.y-g.height;
   let commands=`q\n${pw} 0 0 ${ph} 0 0 cm\n/Label Do\nQ\nq\n1 g\n0 ${n(bottom)} ${pw} ${n(g.height)} re f\n0 g\n`;
   for(let i=0;i<g.bits.length;){if(g.bits[i]==='0'){i++;continue;}let end=i+1;while(g.bits[end]==='1')end++;commands+=`${n(g.x+(i+10)*g.moduleDots)} ${n(bottom)} ${n((end-i)*g.moduleDots)} ${n(g.height)} re\n`;i=end;}commands+='f\nQ\n';
-  obj(pageId,`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pw} ${ph}] /Resources << /XObject << /Label ${imageId} 0 R >> >> /Contents ${contentId} 0 R >>`);obj(contentId,'<< /Length '+encoder.encode(commands).length+' >>\nstream\n'+commands+'endstream');offsets[imageId]=size;append(`${imageId} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${w} /Height ${ht} /ColorSpace /DeviceGray /BitsPerComponent 8 /Interpolate false /Length ${gray.length} >>\nstream\n`);append(gray);append('\nendstream\nendobj\n');
+  obj(pageId,`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pw} ${ph}] /CropBox [0 0 ${pw} ${ph}] /TrimBox [0 0 ${pw} ${ph}] /Resources << /XObject << /Label ${imageId} 0 R >> >> /Contents ${contentId} 0 R >>`);obj(contentId,'<< /Length '+encoder.encode(commands).length+' >>\nstream\n'+commands+'endstream');offsets[imageId]=size;append(`${imageId} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${w} /Height ${ht} /ColorSpace /DeviceGray /BitsPerComponent 8 /Interpolate false /Length ${gray.length} >>\nstream\n`);append(gray);append('\nendstream\nendobj\n');
   });
   const count=3+labels.length*3,xref=size;append(`xref\n0 ${count}\n0000000000 65535 f \n`);for(let id=1;id<count;id++)append(String(offsets[id]).padStart(10,'0')+' 00000 n \n');append(`trailer\n<< /Size ${count} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);const result=new Uint8Array(size);let cursor=0;for(const b of chunks){result.set(b,cursor);cursor+=b.length;}return result;
 }
@@ -1949,7 +1959,7 @@ function App({initSt,user,userRole,onSignOut}) {
   }
   const dbCols=[['name','원료명',m=>h('button',{className:'text-button',disabled:!canWrite,onClick:()=>setForm({...m})},m.name)],['oldCode','기존코드',m=>m.oldCode?h('button',{className:'text-button',title:'45×25mm 바코드 라벨 인쇄',onClick:()=>run(()=>invOpenPrint(m,m.oldCode))},m.oldCode):''],['newCode','신규코드',m=>m.newCode?h('button',{className:'text-button',title:'45×25mm 바코드 라벨 인쇄',onClick:()=>run(()=>invOpenPrint(m,m.newCode))},m.newCode):''],['manufacturer','제조사'],['vendor','공급사'],['kg','현재재고(kg)',m=>h('button',{className:'text-button',disabled:busy||!canWrite,'aria-label':m.name+' 현재재고 수정',title:m.inventoryStockOverride?'수동 수정 재고 · 클릭하여 수정':'클릭하여 수정',onClick:()=>setStockEdit({id:m.id,value:String(invLatest(m).kg)})},invLatest(m).kg.toFixed(2))],['date','최근조사일',m=>invSurveyDateTime(m)],['locations','위치별중량',m=>invLatest(m).locations],['history','이력',m=>h('button',{onClick:()=>{setSort({key:'',dir:1});setHistoryId(m.id);}},`이력 보기 (${(m.stocktakeEntries||[]).length}건)`)]];
   dbCols.unshift(['select',h('input',{type:'checkbox','aria-label':'현재 조회목록 전체 선택',disabled:busy||!filtered.length,checked:filtered.length>0&&selectedIds.length===filtered.length,onClick:e=>e.stopPropagation(),onKeyDown:e=>e.stopPropagation(),onChange:e=>setCheckedIds(e.target.checked?filtered.map(m=>m.id):[])}),m=>h('input',{type:'checkbox','aria-label':m.name+' 선택',disabled:busy,checked:checkedIds.includes(m.id),onChange:e=>setCheckedIds(ids=>e.target.checked?[...new Set([...ids,m.id])]:ids.filter(id=>id!==m.id))})]);
-  return h('div',{className:'inventory-app'},h('header',null,h('strong',null,'재고조사'),h('span',null,'v2026.12.22.4'),h('small',null,user?.email),h('button',{onClick:()=>run(()=>{const b=new Blob([JSON.stringify({...initSt,materials:ms},null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='재고관리_백업_'+today+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000);})},'전체 백업'),h('button',{disabled:busy,onClick:onSignOut},'로그아웃')),
+  return h('div',{className:'inventory-app'},h('header',null,h('strong',null,'재고조사'),h('span',null,'v2026.12.22.5'),h('small',null,user?.email),h('button',{onClick:()=>run(()=>{const b=new Blob([JSON.stringify({...initSt,materials:ms},null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='재고관리_백업_'+today+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000);})},'전체 백업'),h('button',{disabled:busy,onClick:onSignOut},'로그아웃')),
     h('nav',null,[['db','원료DB'],['scan','재고조사'],['results','재고조사 결과'],['assets','자산관리'],...(userRole==='admin'?[['users','사용자 관리']]:[])].map(([key,label])=>h('button',{className:page===key?'active':'',key,onClick:()=>{setPage(key);setSort({key:'',dir:1});}},label))),
     h('main',null,h('div',{className:'notice',role:'status'},notice||'중량 단위: kg · 소수점 둘째 자리 표시 · 조사 내역은 서버 저장 후 표시됩니다.'),
     page==='users'&&userRole==='admin'&&h(InventoryUsers,{user,userRole}),
