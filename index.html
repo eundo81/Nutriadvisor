@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>재고조사 | v2026.12.22.3</title>
+<title>재고조사 | v2026.12.22.4</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
@@ -969,7 +969,7 @@ function LoginPage({
       color: "#888",
       marginBottom: 32
     }
-  }, "재고조사 · v2026.12.22.3"), /*#__PURE__*/React.createElement("button", {
+  }, "재고조사 · v2026.12.22.4"), /*#__PURE__*/React.createElement("button", {
     style: {
       width: "100%",
       padding: "11px 0",
@@ -1283,6 +1283,15 @@ function assetSuggest(assets,materials=[]){
   throw Error('자동 자산코드 범위가 소진되었습니다. 별도 코드를 입력하세요.');
 }
 function assetBlank(assets,materials){return {id:'AST-'+uid(),code:assetSuggest(assets,materials),managementNo:'',name:'',controlNo:'',model:'',purchaseDate:'',quantity:1,netAmount:'',grossAmount:'',vendor:'',location:'',primaryManager:'이지혜',deputyManager:'이은상',taxInvoice:'',purchaseType:'',note:''};}
+function assetConvertEQ(assets,materials=[],at=new Date().toISOString()){
+  return assets.filter(a=>!a.archived&&/^AS\d{5}A$/.test(a.code)).map(a=>{
+    const code='EQ'+a.code.slice(2);
+    if(assets.some(b=>b.id!==a.id&&invNorm(b.code)===code))throw Error('변경을 중단했습니다. 기존 자산코드와 겹칩니다: '+code);
+    if(materials.some(m=>invCodes(m).includes(code)))throw Error('변경을 중단했습니다. 원료코드와 겹칩니다: '+code);
+    invBarcodeLabel({name:a.name},code);
+    return {...a,code,codeHistory:[...(a.codeHistory||[]),{from:a.code,to:code,at}]};
+  });
+}
 function assetDate(v){
   if(v===''||v==null)return '';
   if(v instanceof Date)return `${v.getFullYear()}-${String(v.getMonth()+1).padStart(2,'0')}-${String(v.getDate()).padStart(2,'0')}`;
@@ -1414,9 +1423,16 @@ function InventoryAssets({materials,userRole}){
   const chosen=shown.filter(a=>checked.includes(a.id));
   const run=fn=>{try{fn();}catch(e){setNotice(e.message);}};
   async function remove(rows){if(!canWrite||!rows.length||!confirm(`${rows.length}개 자산을 삭제할까요? 조회목록에서 제외됩니다. 원본 기록은 서버에 보존됩니다.`))return;if(await save(rows.map(a=>({...a,archived:true,archivedAt:new Date().toISOString()}))))setChecked([]);}
+  async function convertCodes(){
+    if(!canWrite||busy||!loaded)return;
+    try{const changes=assetConvertEQ(assets,materials);if(!changes.length)return;
+      if(!confirm(`등록된 AS 형식 자산코드 전체 ${changes.length}건을 EQ로 변경할까요?\n검색어·체크 여부와 관계없이 활성 자산 중 AS00001A 형식만 대상입니다.\n예: ${changes[0].codeHistory.at(-1).from} → ${changes[0].code}\n자산 ID와 다른 정보는 유지됩니다.\n기존 AS 바코드 라벨은 더 이상 현재 코드와 일치하지 않으므로 다시 출력해야 합니다.`))return;
+      if(await save(changes))setChecked([]);
+    }catch(e){setNotice(e.message);}
+  }
   async function importFile(e){const file=e.target.files?.[0];try{if(!file)return;if(!window.XLSX)throw Error('엑셀 라이브러리를 불러오지 못했습니다.');const wb=XLSX.read(await file.arrayBuffer(),{type:'array',cellDates:true});const sheets=wb.SheetNames.map(name=>({name,rows:XLSX.utils.sheet_to_json(wb.Sheets[name],{header:1,defval:'',raw:true})}));setUpload(assetImport(sheets,assets,materials));setNotice('업로드 미리보기에서 등록 대상을 확인하세요. 아직 서버에 저장하지 않았습니다.');}catch(e){setNotice('업로드 오류: '+e.message);}finally{e.target.value='';}}
   const printButtons=a=>h('div',{className:'asset-actions'},h('button',{onClick:()=>run(()=>assetPrint(a,1))},'대형 라벨 (100×70mm)'),h('button',{onClick:()=>run(()=>assetPrint(a,2))},'소형 라벨 (45×25mm)'));
-  return h('section',{className:'asset-page'},h('div',{className:'toolbar'},h('h1',null,'자산관리'),h('span',null,assets.filter(a=>!a.archived).length+'건'),h('input',{'aria-label':'자산 검색',placeholder:'자산코드·자산명·모델·위치 검색',value:query,onChange:e=>setQuery(e.target.value)}),h('button',{disabled:busy,onClick:refresh},'새로고침'),canWrite&&h('button',{disabled:busy||!loaded,onClick:()=>run(()=>setForm(assetBlank(assets,materials)))},'자산 추가'),canWrite&&h('button',{disabled:busy||!loaded,onClick:()=>fileRef.current.click()},'엑셀 업로드'),h('button',{disabled:!loaded,onClick:()=>run(()=>invDownload('자산관리_'+invDate(),[['자산관리',assetRows(shown)]]))},'내보내기'),canWrite&&h('button',{disabled:busy||!chosen.length,onClick:()=>remove(chosen),className:'asset-delete'},'선택 삭제'),h('input',{hidden:true,type:'file',accept:'.xlsx,.xls',ref:fileRef,onChange:importFile})),
+  return h('section',{className:'asset-page'},h('div',{className:'toolbar'},h('h1',null,'자산관리'),h('span',null,assets.filter(a=>!a.archived).length+'건'),h('input',{'aria-label':'자산 검색',placeholder:'자산코드·자산명·모델·위치 검색',value:query,onChange:e=>setQuery(e.target.value)}),h('button',{disabled:busy,onClick:refresh},'새로고침'),canWrite&&h('button',{disabled:busy||!loaded,onClick:()=>run(()=>setForm(assetBlank(assets,materials)))},'자산 추가'),canWrite&&h('button',{disabled:busy||!loaded,onClick:()=>fileRef.current.click()},'엑셀 업로드'),h('button',{disabled:!loaded,onClick:()=>run(()=>invDownload('자산관리_'+invDate(),[['자산관리',assetRows(shown)]]))},'내보내기'),canWrite&&h('button',{disabled:busy||!chosen.length,onClick:()=>remove(chosen),className:'asset-delete'},'선택 삭제'),canWrite&&assets.some(a=>!a.archived&&/^AS\d{5}A$/.test(a.code))&&h('button',{disabled:busy||!loaded,onClick:convertCodes},'AS → EQ 코드 일괄 변경'),h('input',{hidden:true,type:'file',accept:'.xlsx,.xls',ref:fileRef,onChange:importFile})),
     notice&&h('p',{className:'notice',role:'status'},notice),h('p',null,'신규 자산코드 예: EQ00001A (장비 전용 EQ 접두어, 8자리, CODE128). 기존 등록 코드는 유지됩니다. 출력창에서 같은 용지 크기와 실제 크기(100%)를 선택하세요. 라벨 관리자: 정 이지혜 / 부 이은상.'),
     h('div',{className:'asset-print-toolbar','aria-label':'자산 라벨 일괄 출력'},h('strong',null,'라벨 출력'),h('span',null,chosen.length+'개 선택'),h('button',{disabled:busy||!shown.length,onClick:()=>setChecked(shown.map(a=>a.id))},'전체 선택'),h('button',{disabled:busy||!checked.length,onClick:()=>setChecked([])},'선택 해제'),h('label',null,'라벨 크기',h('select',{'aria-label':'출력 라벨 크기',value:printSize,onChange:e=>setPrintSize(e.target.value)},h('option',{value:'1'},'대형 라벨 (100×70mm)'),h('option',{value:'2'},'소형 라벨 (45×25mm)'))),h('button',{className:'active',disabled:busy||!chosen.length,onClick:()=>run(()=>assetPrintBatch(chosen,Number(printSize)))},'선택 자산 출력'),h('small',null,'선택한 자산을 화면 순서대로 한 PDF에서 연속 출력합니다. 검색 중에는 검색 결과만 선택·출력합니다.')),
     h('div',{className:'table-wrap'},h('table',null,h('thead',null,h('tr',null,h('th',null,h('input',{type:'checkbox','aria-label':'자산 조회목록 전체 선택',checked:shown.length>0&&shown.every(a=>checked.includes(a.id)),disabled:busy,onChange:e=>setChecked(e.target.checked?shown.map(a=>a.id):[])})),assetFields.map(([key,label])=>h('th',{key,onClick:()=>setSort(s=>({key,dir:s.key===key?-s.dir:1}))},label+(sort.key===key?(sort.dir===1?' ↑':' ↓'):''))),h('th',null,'작업 / 라벨 출력'))),h('tbody',null,shown.map(a=>h('tr',{key:a.id},h('td',null,h('input',{type:'checkbox','aria-label':a.code+' 선택',checked:checked.includes(a.id),disabled:busy,onChange:e=>setChecked(ids=>e.target.checked?[...ids,a.id]:ids.filter(id=>id!==a.id))})),assetFields.map(([k])=>h('td',{key:k},k==='name'?h('button',{className:'text-button',onClick:()=>setForm(a)},a.name):typeof a[k]==='number'?a[k].toLocaleString('ko-KR',{maximumFractionDigits:2}):a[k]||'—')),h('td',null,h('div',{className:'asset-actions'},h('button',{onClick:()=>setForm(a)},canWrite?'수정':'상세'),canWrite&&h('button',{disabled:busy,onClick:()=>remove([a])},'삭제')),printButtons(a)))),!shown.length&&h('tr',null,h('td',{colSpan:assetFields.length+2,className:'empty'},loaded?'등록된 자산이 없습니다. 엑셀 업로드 또는 자산 추가를 이용하세요.':'자산 데이터를 확인 중입니다. 오류가 있으면 위 안내를 확인하세요.'))))),
@@ -1933,7 +1949,7 @@ function App({initSt,user,userRole,onSignOut}) {
   }
   const dbCols=[['name','원료명',m=>h('button',{className:'text-button',disabled:!canWrite,onClick:()=>setForm({...m})},m.name)],['oldCode','기존코드',m=>m.oldCode?h('button',{className:'text-button',title:'45×25mm 바코드 라벨 인쇄',onClick:()=>run(()=>invOpenPrint(m,m.oldCode))},m.oldCode):''],['newCode','신규코드',m=>m.newCode?h('button',{className:'text-button',title:'45×25mm 바코드 라벨 인쇄',onClick:()=>run(()=>invOpenPrint(m,m.newCode))},m.newCode):''],['manufacturer','제조사'],['vendor','공급사'],['kg','현재재고(kg)',m=>h('button',{className:'text-button',disabled:busy||!canWrite,'aria-label':m.name+' 현재재고 수정',title:m.inventoryStockOverride?'수동 수정 재고 · 클릭하여 수정':'클릭하여 수정',onClick:()=>setStockEdit({id:m.id,value:String(invLatest(m).kg)})},invLatest(m).kg.toFixed(2))],['date','최근조사일',m=>invSurveyDateTime(m)],['locations','위치별중량',m=>invLatest(m).locations],['history','이력',m=>h('button',{onClick:()=>{setSort({key:'',dir:1});setHistoryId(m.id);}},`이력 보기 (${(m.stocktakeEntries||[]).length}건)`)]];
   dbCols.unshift(['select',h('input',{type:'checkbox','aria-label':'현재 조회목록 전체 선택',disabled:busy||!filtered.length,checked:filtered.length>0&&selectedIds.length===filtered.length,onClick:e=>e.stopPropagation(),onKeyDown:e=>e.stopPropagation(),onChange:e=>setCheckedIds(e.target.checked?filtered.map(m=>m.id):[])}),m=>h('input',{type:'checkbox','aria-label':m.name+' 선택',disabled:busy,checked:checkedIds.includes(m.id),onChange:e=>setCheckedIds(ids=>e.target.checked?[...new Set([...ids,m.id])]:ids.filter(id=>id!==m.id))})]);
-  return h('div',{className:'inventory-app'},h('header',null,h('strong',null,'재고조사'),h('span',null,'v2026.12.22.3'),h('small',null,user?.email),h('button',{onClick:()=>run(()=>{const b=new Blob([JSON.stringify({...initSt,materials:ms},null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='재고관리_백업_'+today+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000);})},'전체 백업'),h('button',{disabled:busy,onClick:onSignOut},'로그아웃')),
+  return h('div',{className:'inventory-app'},h('header',null,h('strong',null,'재고조사'),h('span',null,'v2026.12.22.4'),h('small',null,user?.email),h('button',{onClick:()=>run(()=>{const b=new Blob([JSON.stringify({...initSt,materials:ms},null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='재고관리_백업_'+today+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000);})},'전체 백업'),h('button',{disabled:busy,onClick:onSignOut},'로그아웃')),
     h('nav',null,[['db','원료DB'],['scan','재고조사'],['results','재고조사 결과'],['assets','자산관리'],...(userRole==='admin'?[['users','사용자 관리']]:[])].map(([key,label])=>h('button',{className:page===key?'active':'',key,onClick:()=>{setPage(key);setSort({key:'',dir:1});}},label))),
     h('main',null,h('div',{className:'notice',role:'status'},notice||'중량 단위: kg · 소수점 둘째 자리 표시 · 조사 내역은 서버 저장 후 표시됩니다.'),
     page==='users'&&userRole==='admin'&&h(InventoryUsers,{user,userRole}),
