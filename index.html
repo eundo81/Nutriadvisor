@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>재고조사 | v2026.12.11.4</title>
+<title>재고조사 | v2026.12.22.1</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
@@ -58,6 +58,8 @@ nav{display:flex;gap:8px;background:white;padding:12px 24px;border-bottom:1px so
 .location-manager .location-warning{font-size:12px;line-height:1.6;color:#8a6630;background:#fff8e9;border:1px solid #f4e2bc;border-radius:7px;padding:10px 12px;margin:14px 0 0}
 .location-manager .location-status{margin:0;font-size:13px}
 @media(max-width:600px){.location-overlay{padding:10px}.dialog.location-manager{max-height:calc(100dvh - 20px);border-radius:12px}.location-heading{padding:16px 18px}.location-heading h2{font-size:21px}.location-content{padding:12px;gap:12px}.location-card{padding:16px}.location-complete-row{grid-template-columns:minmax(0,1fr) auto;gap:12px}.location-complete-row .location-complete{width:100%}.location-manager .location-add-row{grid-template-columns:1fr}.location-add-row button{width:100%}.location-card-footer{align-items:stretch;flex-direction:column}.location-card-footer button{width:100%}}
+
+.asset-page .asset-actions{display:flex;gap:6px;flex-wrap:nowrap;margin:4px 0}.asset-page .asset-actions button{white-space:nowrap;min-height:36px}.asset-page input[type=checkbox]{width:18px;height:18px;padding:0}.asset-page .asset-delete{color:#b91c1c}.dialog.asset-dialog{width:min(940px,94vw);min-width:0}.asset-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 20px}.asset-form-grid input{width:100%;box-sizing:border-box}.asset-dialog .asset-actions,.asset-import .asset-actions{display:flex;gap:10px;margin-top:18px}.asset-dialog .asset-actions button,.asset-import .asset-actions button{margin:0}.asset-source{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}.dialog.asset-import{width:min(1100px,94vw);min-width:0}.asset-preview-list{max-height:55vh;overflow:auto}.asset-dialog{z-index:2}.overlay:has(.asset-dialog){z-index:120}.asset-page td{min-width:90px}.asset-page th{white-space:nowrap}@media(max-width:600px){.asset-form-grid{grid-template-columns:1fr}.asset-page .toolbar input{width:100%}}
 </style><script>/* JsBarcode — Copyright (c) Johan Lindell. MIT License.
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
 The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
@@ -966,7 +968,7 @@ function LoginPage({
       color: "#888",
       marginBottom: 32
     }
-  }, "재고조사 · v2026.12.11.4"), /*#__PURE__*/React.createElement("button", {
+  }, "재고조사 · v2026.12.22.1"), /*#__PURE__*/React.createElement("button", {
     style: {
       width: "100%",
       padding: "11px 0",
@@ -1268,6 +1270,142 @@ function InventoryUsers({user,userRole}) {
     message&&h('p',{role:'status',className:'notice'},message),
     h('p',null,'본인 계정의 관리자 해제 및 삭제는 할 수 없습니다. 다른 사용자의 권한 변경은 해당 사용자의 다음 권한 확인 시 화면에 반영됩니다. 삭제하면 서버의 원료 데이터 접근 권한은 즉시 해제되며, 기존 조사 기록은 유지됩니다.'),
     h('div',{className:'table-wrap'},h('table',null,h('thead',null,h('tr',null,heading('email','이메일'),heading('role','권한'),h('th',null,'접속 권한 삭제'))),h('tbody',null,shown.map(r=>h('tr',{key:r.email},h('td',null,r.email,r.email.toLowerCase()===self?' (본인)':''),h('td',null,h('select',{'aria-label':r.email+' 권한',value:r.role,disabled:busy||r.email.toLowerCase()===self,onChange:e=>{const next=e.target.value;if(!confirm(r.email+' 계정을 '+(next==='admin'?'관리자':next==='viewer'?'조회 전용':'일반 사용자')+'로 변경할까요?'))return;run(async()=>{await invUserRPC('inventory_set_user_role',{p_email:r.email,p_role:next});await load();setMessage('권한을 변경했습니다.');});}},h('option',{value:'user'},'일반 사용자'),h('option',{value:'viewer'},'조회 전용'),h('option',{value:'admin'},'관리자'))),h('td',null,h('button',{disabled:busy||r.email.toLowerCase()===self,onClick:()=>{if(confirm(r.email+' 계정의 접속 권한을 삭제할까요? 조사 기록은 삭제되지 않습니다.'))run(async()=>{await invUserRPC('inventory_remove_user',{p_email:r.email});await load();setMessage('접속 권한을 삭제했습니다.');});}},'삭제')))),!shown.length&&h('tr',null,h('td',{colSpan:3,className:'empty'},busy?'불러오는 중…':ready?'등록된 사용자가 없습니다.':'사용자 목록을 불러오지 못했습니다. 서버 설정을 확인하세요.'))))));
+}
+
+// Assets have their own table/RPC. Never store them in materials or stocktake history.
+const assetFields=[['code','자산코드'],['managementNo','관리번호'],['name','자산명'],['controlNo','관리 코드번호'],['model','모델번호(규격)'],['purchaseDate','구입일자','date'],['quantity','수량','number'],['netAmount','공급가액','number'],['grossAmount','공급대가','number'],['vendor','구입처'],['location','보관위치'],['primaryManager','관리자 정'],['deputyManager','관리자 부'],['taxInvoice','세금계산서'],['purchaseType','구매구분'],['note','비고']];
+const assetHeaders=['자산ID',...assetFields.map(f=>f[1]),'원본추가정보'];
+const assetString=v=>String(v??'').trim();
+function assetSuggest(assets,materials=[]){
+  const used=new Set([...assets.map(a=>invNorm(a.code)),...materials.flatMap(invCodes)]);
+  for(let n=1;n<=99999;n++){const code='AS'+String(n).padStart(5,'0')+'A';if(!used.has(code))return code;}
+  throw Error('자동 자산코드 범위가 소진되었습니다. 별도 코드를 입력하세요.');
+}
+function assetBlank(assets,materials){return {id:'AST-'+uid(),code:assetSuggest(assets,materials),managementNo:'',name:'',controlNo:'',model:'',purchaseDate:'',quantity:1,netAmount:'',grossAmount:'',vendor:'',location:'',primaryManager:'이지혜',deputyManager:'이은상',taxInvoice:'',purchaseType:'',note:''};}
+function assetDate(v){
+  if(v===''||v==null)return '';
+  if(v instanceof Date)return `${v.getFullYear()}-${String(v.getMonth()+1).padStart(2,'0')}-${String(v.getDate()).padStart(2,'0')}`;
+  if(typeof v==='number'){const d=new Date(Date.UTC(1899,11,30)+v*86400000);return d.toISOString().slice(0,10);}
+  const text=assetString(v),m=text.match(/^(\d{4})[.\-/년]\s*(\d{1,2})[.\-/월]\s*(\d{1,2})/);
+  if(!m)throw Error('구입일자는 YYYY-MM-DD 형식으로 입력하세요: '+text);
+  const date=m[1]+'-'+m[2].padStart(2,'0')+'-'+m[3].padStart(2,'0');
+  if(new Date(date+'T00:00:00Z').toISOString().slice(0,10)!==date)throw Error('유효하지 않은 구입일자: '+text);
+  return date;
+}
+function assetNumber(v,label){if(v==null||['','-','—'].includes(assetString(v)))return '';const n=Number(String(v).replace(/,/g,''));if(!Number.isFinite(n)||n<0)throw Error(label+'은 0 이상의 숫자여야 합니다.');return n;}
+function assetValidate(a,assets,materials=[]){
+  a={...a,code:invNorm(a.code),name:assetString(a.name),purchaseDate:assetDate(a.purchaseDate)};
+  if(!a.id||!a.name)throw Error('자산명은 필수입니다.');
+  if(!/^[A-Z0-9][A-Z0-9._-]{0,31}$/.test(a.code))throw Error('자산코드는 1~32자리 영문 대문자·숫자·하이픈·밑줄·마침표로 입력하세요.');
+  if(assets.some(b=>b.id!==a.id&&invNorm(b.code)===a.code))throw Error('이미 사용 중인 자산코드입니다: '+a.code);
+  if(materials.some(m=>invCodes(m).includes(a.code)))throw Error('원료코드와 겹칩니다: '+a.code);
+  invBarcodeLabel({name:a.name},a.code); // Includes the 45 mm / quiet-zone fit check.
+  for(const key of ['quantity','netAmount','grossAmount'])a[key]=assetNumber(a[key],assetFields.find(f=>f[0]===key)[1]);
+  if(a.quantity!==''&&!Number.isInteger(a.quantity))throw Error('수량은 정수로 입력하세요.');
+  return a;
+}
+const assetLegacyKey=a=>JSON.stringify([a.managementNo,a.name,a.controlNo,a.model,a.purchaseDate,a.location].map(assetString));
+function assetImport(sheets,existing,materials=[]){
+  const modern=sheets.find(s=>s.rows.some(r=>r.includes('자산ID')&&r.includes('자산코드')));
+  const sheet=modern||sheets.find(s=>s.rows.some(r=>r.some(c=>assetString(c).replace(/\s/g,'')==='자산명')));
+  if(!sheet)throw Error('자산대장 시트를 찾지 못했습니다. 첨부 유형자산 관리대장 또는 자산관리 내보내기 양식을 사용하세요.');
+  const rows=sheet.rows,index=rows.findIndex(r=>modern?r.includes('자산ID')&&r.includes('자산코드'):r.some(c=>assetString(c).replace(/\s/g,'')==='자산명'));
+  const header=rows[index].map(c=>assetString(c).replace(/\s/g,'')),find=(...names)=>header.findIndex(c=>names.includes(c));
+  const get=(r,...names)=>{const i=find(...names);return i<0?'':r[i]??'';};
+  const changes=[],seen=new Set(),legacySeen=new Map();
+  for(let i=index+1;i<rows.length;i++){
+    const r=rows[i],name=assetString(get(r,'자산명'));if(!name)continue;
+    if(!modern&&(r[1]==null||assetString(r[1])===''))continue; // Exclude notes beneath the ledger, e.g. E128=4.
+    let a,prior;
+    if(modern){
+      const id=assetString(get(r,'자산ID')),code=invNorm(get(r,'자산코드'));
+      prior=id?existing.find(a=>a.id===id):existing.find(a=>a.code===code);
+      if(id&&!prior)throw Error(`${i+1}행: 알 수 없는 자산ID입니다. 신규 등록 시 ID를 비워 주세요.`);
+      a={...(prior||assetBlank([...existing,...changes],materials))};
+      for(const [key,label] of assetFields)a[key]=get(r,label.replace(/\s/g,''));
+      const extra=get(r,'원본추가정보');if(extra){try{a.sourceCells=JSON.parse(extra);}catch{throw Error(`${i+1}행: 원본추가정보 JSON이 잘못되었습니다.`);}}
+    }else{
+      // B:O use merged two-row headings; Q/S/Y hold unlabeled purchase notes.
+      a={managementNo:assetString(r[2]),purchaseDate:assetDate(r[3]),name,controlNo:assetString(r[5]),model:assetString(r[6]),quantity:r[7]??'',netAmount:r[8]??'',grossAmount:r[9]??'',vendor:assetString(r[10]),location:assetString(r[11]),primaryManager:'이지혜',deputyManager:'이은상',taxInvoice:assetString(r[14]),purchaseType:assetString(r[16]),note:[r[18],r[24]].map(assetString).filter(Boolean).join('\n')};
+      const base=assetLegacyKey(a),occurrence=(legacySeen.get(base)||0)+1;legacySeen.set(base,occurrence);a.legacyKey=base+'#'+occurrence;
+      prior=existing.find(b=>b.legacyKey===a.legacyKey);
+      const sourceCells={sheet:sheet.name,row:i+1,cells:r.map((v,c)=>[c+1,v instanceof Date?assetDate(v):v]).filter(([,v])=>v!==''&&v!=null)};
+      a={...(prior||assetBlank([...existing,...changes],materials)),...a,sourceCells};
+      // Repeat legacy uploads retain electronic edits; use exported form to update deliberately.
+      if(prior){a={...prior};}
+    }
+    if(prior?.archived)throw Error(`${i+1}행: 삭제된 자산입니다. 새 자산으로 등록하려면 관리자가 데이터를 확인해 주세요.`);
+    if(seen.has(a.id))throw Error(`${i+1}행: 같은 자산이 두 번 포함되어 있습니다.`);seen.add(a.id);
+    try{a=assetValidate(a,[...existing.filter(b=>b.id!==a.id),...changes],materials);}catch(e){throw Error(`${i+1}행: ${e.message}`);}
+    changes.push(a);
+  }
+  if(!changes.length)throw Error('등록할 자산 행이 없습니다.');
+  return changes;
+}
+async function assetLoad(){
+  const result=[];for(let offset=0;;offset+=500){const {data,error}=await sb.from('inventory_assets').select('id,code,data,revision').order('id').range(offset,offset+499);if(error)throw Error('자산 조회 실패: '+error.message+'\nasset-management.sql을 SQL Editor에서 Run으로 실행했는지 확인하세요.');result.push(...data.map(r=>({...r.data,id:r.id,code:r.code,revision:r.revision})));if(data.length<500)return result;}
+}
+async function assetCommit(changes,canWrite){
+  if(!canWrite)throw Error('조회 전용 계정은 자산을 변경할 수 없습니다.');
+  const {data,error}=await sb.rpc('inventory_save_assets',{p_changes:changes.map(a=>({id:a.id,code:a.code,data:a,expected_revision:a.revision??null}))});
+  if(error)throw Error('자산 저장 실패: '+error.message+'\n동시 수정·코드 중복이면 새로고침 후 확인하세요.');
+  return data.map(r=>({...r.data,id:r.id,code:r.code,revision:r.revision}));
+}
+function assetRows(assets){return [assetHeaders,...assets.map(a=>[a.id,...assetFields.map(([k])=>a[k]??''),a.sourceCells?JSON.stringify(a.sourceCells):''])];}
+// Text is rendered at native 8 dots/mm; barcode is repainted as vector PDF paths.
+function assetLabel(asset,size){
+  const large=size===1,w=large?800:360,ht=large?560:200,canvas=document.createElement('canvas');canvas.width=w;canvas.height=ht;
+  const ctx=canvas.getContext('2d');if(!ctx)throw Error('라벨 렌더링을 시작할 수 없습니다.');
+  ctx.fillStyle='white';ctx.fillRect(0,0,w,ht);ctx.fillStyle='black';ctx.strokeStyle='black';ctx.textBaseline='middle';
+  const text=(value,x,y,width,height,font=22,bold=false,lines=1)=>{let fit;for(let preferred=font;preferred>=9;preferred--){const candidate=invLabelText(ctx,value,width-10,lines,bold,preferred);if(candidate.lines.length*(candidate.size+1)<=height-2){fit=candidate;break;}}if(!fit)throw Error('라벨에 내용이 너무 깁니다. 비고·명칭을 줄이거나 1번 라벨을 사용하세요.');ctx.font=(bold?'bold ':'')+fit.size+'px Arial,"Malgun Gothic",sans-serif';ctx.textAlign='left';fit.lines.forEach((line,i)=>ctx.fillText(line,x+5,y+(height-fit.lines.length*(fit.size+1))/2+(i+.5)*(fit.size+1)));};
+  const cell=(label,value,y,height,font=22)=>{const x=large?16:4,left=large?235:87,right=w-x;ctx.lineWidth=large?1.5:1;ctx.strokeRect(x,y,right-x,height);ctx.beginPath();ctx.moveTo(left,y);ctx.lineTo(left,y+height);ctx.stroke();text(label,x,y,left-x,height,font);text(value,left,y,right-left,height,font,false,2);};
+  let geometry;
+  const barcode=invBarcodeLabel({name:asset.name},asset.code),units=barcode.bits.length+20;
+  if(large){
+    cell('관리번호',asset.code,16,48,24);cell('품명',asset.name,64,56,24);cell('구입처/모델명',[asset.vendor,asset.model].filter(Boolean).join(' / '),120,64,22);cell('구입일자',asset.purchaseDate||'미등록',184,48,24);
+    const x=16,left=235,right=784,y=232,height=88;ctx.strokeRect(x,y,right-x,height);ctx.beginPath();ctx.moveTo(left,y);ctx.lineTo(left,y+height);ctx.moveTo(left,y+44);ctx.lineTo(right,y+44);ctx.moveTo(left+70,y);ctx.lineTo(left+70,y+height);ctx.stroke();text('관리자',x,y,left-x,height,24);text('정',left,y,70,44,24);text('이지혜',left+70,y,right-left-70,44,24);text('부',left,y+44,70,44,24);text('이은상',left+70,y+44,right-left-70,44,24);
+    cell('비고',asset.note||'',320,70,21);
+    // Original register numbers are retained in DB, not substituted for unique barcode.
+    text([asset.managementNo,asset.controlNo].filter(Boolean).join(' / '),16,390,768,30,17);
+    const moduleDots=2;geometry={x:(w-units*moduleDots)/2,y:424,height:90,moduleDots,bits:barcode.bits};text(asset.code,geometry.x,518,units*moduleDots,26,22,true);
+  }else{
+    cell('관리번호',asset.code,3,23,14);cell('품명',asset.name,26,29,14);cell('구입처/모델',[asset.vendor,asset.model].filter(Boolean).join(' / '),55,29,12);cell('구입일자',asset.purchaseDate||'미등록',84,21,12);cell('관리자','정 이지혜 / 부 이은상',105,21,12);cell('비고',asset.note||'',126,22,11);
+    geometry={x:(w-units*barcode.moduleDots)/2,y:151,height:35,moduleDots:barcode.moduleDots,bits:barcode.bits};text(asset.code,geometry.x,186,units*barcode.moduleDots,13,11,true);
+  }
+  if(geometry.x<4||geometry.x+(units*geometry.moduleDots)>w-4)throw Error('바코드가 라벨 폭을 넘습니다. 더 짧은 자산코드를 사용하세요.');
+  const rgba=ctx.getImageData(0,0,w,ht).data,gray=new Uint8Array(w*ht);for(let i=0;i<gray.length;i++)gray[i]=rgba[i*4];
+  return {gray,geometry,w,ht,width:large?100:45,height:large?70:25};
+}
+function assetPDF(label){
+  const {gray,geometry:g,w,ht,width,height}=label,encoder=new TextEncoder(),chunks=[],offsets=[0];let size=0;
+  const append=s=>{const b=typeof s==='string'?encoder.encode(s):s;chunks.push(b);size+=b.length;};const obj=(id,s)=>{offsets[id]=size;append(id+' 0 obj\n'+s+'\nendobj\n');};
+  const pt=72/25.4/8,n=v=>(v*pt).toFixed(6),pw=(width*72/25.4).toFixed(6),ph=(height*72/25.4).toFixed(6),bottom=ht-g.y-g.height;
+  let commands=`q\n${pw} 0 0 ${ph} 0 0 cm\n/Label Do\nQ\nq\n1 g\n0 ${n(bottom)} ${pw} ${n(g.height)} re f\n0 g\n`;
+  for(let i=0;i<g.bits.length;){if(g.bits[i]==='0'){i++;continue;}let end=i+1;while(g.bits[end]==='1')end++;commands+=`${n(g.x+(i+10)*g.moduleDots)} ${n(bottom)} ${n((end-i)*g.moduleDots)} ${n(g.height)} re\n`;i=end;}commands+='f\nQ\n';
+  append('%PDF-1.4\n');obj(1,'<< /Type /Catalog /Pages 2 0 R /ViewerPreferences << /PrintScaling /None >> >>');obj(2,'<< /Type /Pages /Count 1 /Kids [3 0 R] >>');obj(3,`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pw} ${ph}] /Resources << /XObject << /Label 5 0 R >> >> /Contents 4 0 R >>`);obj(4,'<< /Length '+encoder.encode(commands).length+' >>\nstream\n'+commands+'endstream');offsets[5]=size;append(`5 0 obj\n<< /Type /XObject /Subtype /Image /Width ${w} /Height ${ht} /ColorSpace /DeviceGray /BitsPerComponent 8 /Interpolate false /Length ${gray.length} >>\nstream\n`);append(gray);append('\nendstream\nendobj\n');const xref=size;append('xref\n0 6\n0000000000 65535 f \n');for(let id=1;id<=5;id++)append(String(offsets[id]).padStart(10,'0')+' 00000 n \n');append('trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF\n');const result=new Uint8Array(size);let cursor=0;for(const b of chunks){result.set(b,cursor);cursor+=b.length;}return result;
+}
+function assetPrint(a,size){const url=URL.createObjectURL(new Blob([assetPDF(assetLabel(a,size))],{type:'application/pdf'}));const tab=window.open(url,'_blank');if(!tab){URL.revokeObjectURL(url);throw Error('팝업을 허용한 후 다시 출력하세요.');}setTimeout(()=>URL.revokeObjectURL(url),600000);}
+function AssetForm({asset,assets,materials,busy,canWrite,onSave,onClose}){
+  const [draft,setDraft]=useState({...asset}),[error,setError]=useState('');
+  return h('div',{className:'overlay'},h('section',{className:'dialog asset-dialog',role:'dialog','aria-modal':true,'aria-label':'자산 상세'},h('h2',null,canWrite?'자산 등록 / 수정':'자산 상세'),h('p',null,'라벨 관리자: 정 이지혜 · 부 이은상. 관리번호와 관리 코드번호는 원본 대장 정보이며, 라벨 관리번호에는 고유 자산코드가 표시됩니다.'),error&&h('p',{className:'notice',role:'alert'},error),h('form',{onSubmit:async e=>{e.preventDefault();if(!canWrite)return;try{const next=assetValidate(draft,assets,materials);if(asset.revision&&asset.code!==next.code&&!confirm('자산코드를 변경하면 기존 라벨은 새 코드와 달라집니다. 다시 출력해야 합니다. 변경할까요?'))return;await onSave(next);}catch(e){setError(e.message);}}},h('div',{className:'asset-form-grid'},assetFields.map(([key,label,type])=>h('label',{key},label,h('input',{'aria-label':label,value:draft[key]??'',type:type||'text',min:type==='number'?0:undefined,step:type==='number'?'any':undefined,required:key==='name'||key==='code',disabled:busy||!canWrite,onChange:e=>setDraft(a=>({...a,[key]:e.target.value}))})))),h('div',{className:'asset-actions'},canWrite&&h('button',{type:'submit',disabled:busy},'저장'),h('button',{type:'button',disabled:busy,onClick:onClose},'닫기'))),asset.sourceCells&&h('details',null,h('summary',null,'원본 엑셀 추가정보'),h('pre',{className:'asset-source'},JSON.stringify(asset.sourceCells,null,2)))));
+}
+function InventoryAssets({materials,userRole}){
+  const canWrite=['admin','user'].includes(userRole),[assets,setAssets]=useState([]),[loaded,setLoaded]=useState(false),[busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[query,setQuery]=useState(''),[sort,setSort]=useState({key:'code',dir:1}),[form,setForm]=useState(null),[upload,setUpload]=useState(null),[checked,setChecked]=useState([]);
+  const lock=useRef(false),fileRef=useRef();
+  async function refresh(){if(lock.current)return;setBusy(true);setLoaded(false);try{setAssets(await assetLoad());setLoaded(true);setChecked([]);setNotice('');}catch(e){setNotice(e.message);}finally{setBusy(false);}}
+  useEffect(()=>{refresh();},[]);
+  async function save(changes){if(lock.current||!canWrite||!loaded)return false;lock.current=true;setBusy(true);try{const saved=await assetCommit(changes,canWrite);setAssets(old=>{const map=new Map(saved.map(a=>[a.id,a]));return [...old.filter(a=>!map.has(a.id)),...saved];});setNotice(saved.length+'건을 서버에 저장했습니다.');return true;}catch(e){setNotice(e.message);return false;}finally{setBusy(false);lock.current=false;}}
+  const shown=assets.filter(a=>!a.archived&&(!query||assetFields.some(([k])=>String(a[k]??'').toLowerCase().includes(query.toLowerCase())))).sort((a,b)=>sort.dir*(typeof a[sort.key]==='number'&&typeof b[sort.key]==='number'?a[sort.key]-b[sort.key]:String(a[sort.key]??'').localeCompare(String(b[sort.key]??''),'ko',{numeric:true})));
+  const chosen=shown.filter(a=>checked.includes(a.id));
+  const run=fn=>{try{fn();}catch(e){setNotice(e.message);}};
+  async function remove(rows){if(!canWrite||!rows.length||!confirm(`${rows.length}개 자산을 삭제할까요? 조회목록에서 제외됩니다. 원본 기록은 서버에 보존됩니다.`))return;if(await save(rows.map(a=>({...a,archived:true,archivedAt:new Date().toISOString()}))))setChecked([]);}
+  async function importFile(e){const file=e.target.files?.[0];try{if(!file)return;if(!window.XLSX)throw Error('엑셀 라이브러리를 불러오지 못했습니다.');const wb=XLSX.read(await file.arrayBuffer(),{type:'array',cellDates:true});const sheets=wb.SheetNames.map(name=>({name,rows:XLSX.utils.sheet_to_json(wb.Sheets[name],{header:1,defval:'',raw:true})}));setUpload(assetImport(sheets,assets,materials));setNotice('업로드 미리보기에서 등록 대상을 확인하세요. 아직 서버에 저장하지 않았습니다.');}catch(e){setNotice('업로드 오류: '+e.message);}finally{e.target.value='';}}
+  const printButtons=a=>h('div',{className:'asset-actions'},h('button',{onClick:()=>run(()=>assetPrint(a,1))},'1번 출력'),h('button',{onClick:()=>run(()=>assetPrint(a,2))},'2번 출력'));
+  return h('section',{className:'asset-page'},h('div',{className:'toolbar'},h('h1',null,'자산관리'),h('span',null,assets.filter(a=>!a.archived).length+'건'),h('input',{'aria-label':'자산 검색',placeholder:'자산코드·자산명·모델·위치 검색',value:query,onChange:e=>setQuery(e.target.value)}),h('button',{disabled:busy,onClick:refresh},'새로고침'),canWrite&&h('button',{disabled:busy||!loaded,onClick:()=>run(()=>setForm(assetBlank(assets,materials)))},'자산 추가'),canWrite&&h('button',{disabled:busy||!loaded,onClick:()=>fileRef.current.click()},'엑셀 업로드'),h('button',{disabled:!loaded,onClick:()=>run(()=>invDownload('자산관리_'+invDate(),[['자산관리',assetRows(shown)]]))},'내보내기'),canWrite&&h('button',{disabled:busy||!chosen.length,onClick:()=>remove(chosen),className:'asset-delete'},'선택 삭제'),h('input',{hidden:true,type:'file',accept:'.xlsx,.xls',ref:fileRef,onChange:importFile})),
+    notice&&h('p',{className:'notice',role:'status'},notice),h('p',null,'자산코드 예: AS00001A (8자리, CODE128). 새 코드 제안 후 수정 가능 · 1번: 100×70mm · 2번: 45×25mm · 출력창에서 같은 용지 크기와 실제 크기(100%)를 선택하세요. 라벨 관리자: 정 이지혜 / 부 이은상.'),
+    h('div',{className:'table-wrap'},h('table',null,h('thead',null,h('tr',null,h('th',null,h('input',{type:'checkbox','aria-label':'자산 조회목록 전체 선택',checked:shown.length>0&&shown.every(a=>checked.includes(a.id)),disabled:busy||!canWrite,onChange:e=>setChecked(e.target.checked?shown.map(a=>a.id):[])})),assetFields.map(([key,label])=>h('th',{key,onClick:()=>setSort(s=>({key,dir:s.key===key?-s.dir:1}))},label+(sort.key===key?(sort.dir===1?' ↑':' ↓'):''))),h('th',null,'작업 / 라벨 출력'))),h('tbody',null,shown.map(a=>h('tr',{key:a.id},h('td',null,h('input',{type:'checkbox','aria-label':a.code+' 선택',checked:checked.includes(a.id),disabled:busy||!canWrite,onChange:e=>setChecked(ids=>e.target.checked?[...ids,a.id]:ids.filter(id=>id!==a.id))})),assetFields.map(([k])=>h('td',{key:k},k==='name'?h('button',{className:'text-button',onClick:()=>setForm(a)},a.name):typeof a[k]==='number'?a[k].toLocaleString('ko-KR',{maximumFractionDigits:2}):a[k]||'—')),h('td',null,h('div',{className:'asset-actions'},h('button',{onClick:()=>setForm(a)},canWrite?'수정':'상세'),canWrite&&h('button',{disabled:busy,onClick:()=>remove([a])},'삭제')),printButtons(a)))),!shown.length&&h('tr',null,h('td',{colSpan:assetFields.length+2,className:'empty'},loaded?'등록된 자산이 없습니다. 엑셀 업로드 또는 자산 추가를 이용하세요.':'자산 데이터를 확인 중입니다. 오류가 있으면 위 안내를 확인하세요.'))))),
+    form&&h(AssetForm,{key:form.id,asset:form,assets:[...assets.filter(a=>!(upload||[]).some(b=>b.id===a.id)),...(upload||[])],materials,busy,canWrite,onClose:()=>setForm(null),onSave:async a=>{if(upload){setUpload(list=>list.map(b=>b.id===a.id?a:b));setForm(null);}else if(await save([a]))setForm(null);else throw Error('저장되지 않았습니다. 창을 닫으면 상세 오류를 확인할 수 있습니다.');}}),
+    upload&&h('div',{className:'overlay'},h('section',{className:'dialog asset-import',role:'dialog','aria-modal':true,'aria-label':'자산 업로드 확인'},h('h2',null,'자산 업로드 확인'),notice&&h('p',{className:'notice',role:'status'},notice),h('p',null,`${upload.length}건 · 신규 ${upload.filter(a=>!a.revision).length}건 / 기존 ${upload.filter(a=>a.revision).length}건. 목록에 없는 기존 자산은 삭제하지 않습니다. 같은 기존 관리번호라도 서로 다른 자산은 별도 코드가 생성됩니다.`),h('div',{className:'asset-preview-list'},h('table',null,h('thead',null,h('tr',null,['자산코드','자산명','관리번호','모델','처리',''].map(t=>h('th',{key:t},t)))),h('tbody',null,upload.map(a=>h('tr',{key:a.id},h('td',null,a.code),h('td',null,a.name),h('td',null,a.managementNo),h('td',null,a.model),h('td',null,a.revision?'기존 유지/수정':'신규'),h('td',null,h('button',{disabled:busy,onClick:()=>setForm(a)},'수정'))))))),h('div',{className:'asset-actions'},h('button',{disabled:busy||!canWrite,onClick:async()=>{if(!confirm(`${upload.length}건을 등록/수정할까요?`))return;if(await save(upload)){setUpload(null);setForm(null);}}},'등록하기'),h('button',{disabled:busy,onClick:()=>{setUpload(null);setForm(null);}},'취소')))));
 }
 
 // Inventory-only UI. History stays in each existing materials.data record.
@@ -1779,10 +1917,11 @@ function App({initSt,user,userRole,onSignOut}) {
   }
   const dbCols=[['name','원료명',m=>h('button',{className:'text-button',disabled:!canWrite,onClick:()=>setForm({...m})},m.name)],['oldCode','기존코드',m=>m.oldCode?h('button',{className:'text-button',title:'45×25mm 바코드 라벨 인쇄',onClick:()=>run(()=>invOpenPrint(m,m.oldCode))},m.oldCode):''],['newCode','신규코드',m=>m.newCode?h('button',{className:'text-button',title:'45×25mm 바코드 라벨 인쇄',onClick:()=>run(()=>invOpenPrint(m,m.newCode))},m.newCode):''],['manufacturer','제조사'],['vendor','공급사'],['kg','현재재고(kg)',m=>h('button',{className:'text-button',disabled:busy||!canWrite,'aria-label':m.name+' 현재재고 수정',title:m.inventoryStockOverride?'수동 수정 재고 · 클릭하여 수정':'클릭하여 수정',onClick:()=>setStockEdit({id:m.id,value:String(invLatest(m).kg)})},invLatest(m).kg.toFixed(2))],['date','최근조사일',m=>invSurveyDateTime(m)],['locations','위치별중량',m=>invLatest(m).locations],['history','이력',m=>h('button',{onClick:()=>{setSort({key:'',dir:1});setHistoryId(m.id);}},`이력 보기 (${(m.stocktakeEntries||[]).length}건)`)]];
   dbCols.unshift(['select',h('input',{type:'checkbox','aria-label':'현재 조회목록 전체 선택',disabled:busy||!filtered.length,checked:filtered.length>0&&selectedIds.length===filtered.length,onClick:e=>e.stopPropagation(),onKeyDown:e=>e.stopPropagation(),onChange:e=>setCheckedIds(e.target.checked?filtered.map(m=>m.id):[])}),m=>h('input',{type:'checkbox','aria-label':m.name+' 선택',disabled:busy,checked:checkedIds.includes(m.id),onChange:e=>setCheckedIds(ids=>e.target.checked?[...new Set([...ids,m.id])]:ids.filter(id=>id!==m.id))})]);
-  return h('div',{className:'inventory-app'},h('header',null,h('strong',null,'재고조사'),h('span',null,'v2026.12.11.4'),h('small',null,user?.email),h('button',{onClick:()=>run(()=>{const b=new Blob([JSON.stringify({...initSt,materials:ms},null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='재고관리_백업_'+today+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000);})},'전체 백업'),h('button',{disabled:busy,onClick:onSignOut},'로그아웃')),
-    h('nav',null,[['db','원료DB'],['scan','재고조사'],['results','재고조사 결과'],...(userRole==='admin'?[['users','사용자 관리']]:[])].map(([key,label])=>h('button',{className:page===key?'active':'',key,onClick:()=>{setPage(key);setSort({key:'',dir:1});}},label))),
+  return h('div',{className:'inventory-app'},h('header',null,h('strong',null,'재고조사'),h('span',null,'v2026.12.22.1'),h('small',null,user?.email),h('button',{onClick:()=>run(()=>{const b=new Blob([JSON.stringify({...initSt,materials:ms},null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='재고관리_백업_'+today+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000);})},'전체 백업'),h('button',{disabled:busy,onClick:onSignOut},'로그아웃')),
+    h('nav',null,[['db','원료DB'],['scan','재고조사'],['results','재고조사 결과'],['assets','자산관리'],...(userRole==='admin'?[['users','사용자 관리']]:[])].map(([key,label])=>h('button',{className:page===key?'active':'',key,onClick:()=>{setPage(key);setSort({key:'',dir:1});}},label))),
     h('main',null,h('div',{className:'notice',role:'status'},notice||'중량 단위: kg · 소수점 둘째 자리 표시 · 조사 내역은 서버 저장 후 표시됩니다.'),
     page==='users'&&userRole==='admin'&&h(InventoryUsers,{user,userRole}),
+    page==='assets'&&h(InventoryAssets,{materials:ms,userRole}),
     page==='db'&&h(React.Fragment,null,h('div',{className:'toolbar'},h('h1',null,'원료DB'),h('span',null,`${active.length}종`),h('input',{placeholder:'원료명·기존코드·신규코드·업체 검색',value:q,onChange:e=>setQ(e.target.value)}),h('button',{onClick:()=>setForm({name:'',oldCode:'',newCode:'',manufacturer:'',vendor:'',spec:'',inventoryNote:''})},'원료 추가'),h('button',{onClick:()=>run(()=>invDownload('원료DB_'+today,[['원료DB',[invHeaders,...invDBRows(ms)]]]))},'내보내기'),h('button',{disabled:busy,onClick:()=>fileRef.current.click()},'업로드'),h('button',{disabled:busy||!active.length,onClick:()=>zeroStocks(true),style:{color:'#b91c1c'}},'리셋 (전체 원료 0)'),h('button',{disabled:busy||!selectedIds.length,onClick:deleteSelected,title:'체크한 원료만 삭제합니다. 과거 조사 기록은 보존됩니다.',style:{color:'#b91c1c',borderColor:'#f0b4b4'}},'삭제 (선택 원료)'),h('input',{hidden:true,type:'file',accept:'.xlsx,.xls',ref:fileRef,onChange:importFile})),h('p',null,'현재재고는 위치별 마지막 조사 중량의 합계입니다. 위치 관리에서 조사완료한 위치는 선택한 기준일 기록을 사용하며, 그날 기록이 없으면 0으로 처리합니다. 미완료 위치는 마지막 기록을 유지합니다. 수동 총재고는 다음 조사 또는 해당 위치 완료 시 다시 계산됩니다.'),dbFilterBar(),surveyFilter==='stale'&&h('p',null,`${surveySince} 당일의 조사결과가 없는 원료입니다. 다른 날짜에 조사했거나 현재재고를 수동 수정한 원료도 해당 날짜의 조사결과가 없으면 표시합니다. 표 맨 앞 체크박스로 조회목록을 전체 선택한 뒤 중량을 0으로 설정할 수 있습니다. 과거 조사 내역은 유지됩니다.`),table(dbCols,filtered.map(m=>({...m,...invLatest(m)})))),
     page==='scan'&&h(React.Fragment,null,h('div',{className:'toolbar'},h('h1',null,'재고조사'),h('button',{disabled:busy,onClick:()=>setLocationManager(true)},'위치 관리')),h('form',{className:'scan-form',onSubmit:register},h('label',null,'현재 위치',h('input',{value:location,readOnly:true,tabIndex:-1,'aria-label':'현재 위치',placeholder:'통합 입력칸에서 위치를 스캔하세요',style:{background:'#edf2f8'}})),h('label',null,'위치 / 원료 통합 스캔 (기존·신규코드)',h('input',{ref:codeRef,autoFocus:true,value:code,disabled:busy,onChange:e=>{setCode(e.target.value);scheduleScan(e.target.value,'code');},onKeyDown:e=>{if(e.key==='F2'){e.preventDefault();clearTimeout(scanTimer.current);rememberLocation(e.currentTarget.value);}else if(e.key==='Escape'){e.preventDefault();setCode('');setWeight('');}else if(e.key==='Enter'||e.key==='Tab'){e.preventDefault();acceptScan(e.currentTarget.value);}}})),h('label',null,'중량(kg)',h('input',{ref:weightRef,value:weight,type:'number',step:'any',min:0,disabled:busy,onChange:e=>setWeight(e.target.value),onKeyDown:e=>{if(e.key==='Escape'){e.preventDefault();setCode('');setWeight('');codeRef.current?.focus();}}})),h('button',{type:'submit',disabled:busy},busy?'저장 중…':'등록 (Enter)')),h('p',null,'위치 스캔 → 원료 스캔 → 중량 + Enter. 이후 같은 칸에서 원료 또는 위치를 스캔하세요. 같은 위치를 다시 스캔해도 됩니다. 새 위치코드는 입력 후 Enter 또는 Tab을 누르면 대문자로 자동 등록됩니다. 스캐너의 Enter/Tab 전송 설정을 사용하세요. DB에 없는 원료코드도 위치로 등록되므로 현재 위치 표시를 확인하세요. Esc: 입력 취소.'),h('p',null,matched?`${matched.name} · ${matched.vendor||'공급사 미등록'}`:code?'코드 확인 중':'다음 위치 또는 원료를 스캔하세요.'),h('div',{className:'toolbar'},h('h2',null,'오늘 조사내역 · '+today),h('span',null,`${todays.length}건 · 등록 순서대로 표시`),h('button',{onClick:()=>run(()=>invDownload('재고조사_'+today,reportSheets(today)))},'엑셀 다운로드')),table(detailCols,todays)),
     page==='results'&&h(React.Fragment,null,h('div',{className:'toolbar'},h('h1',null,'재고조사 결과'),h('input',{type:'date',value:date,'aria-label':'조회 날짜 직접 입력',onChange:e=>{if(e.target.value)setDate(e.target.value);}}),h('button',{onClick:()=>run(()=>invDownload('재고조사_'+date,reportSheets(date)))},'엑셀 다운로드')),h(InventoryCalendar,{date,rows:all,onSelect:setDate}),h('div',{className:'tabs'},[['date','날짜별'],['material','원료별']].map(([k,t])=>h('button',{key:k,className:tab===k?'active':'',onClick:()=>{setTab(k);setSort({key:'',dir:1});}},t))),h('p',null,date+' · 선택 날짜의 조사 데이터만 표시합니다. 반복 스캔 기록을 확인하고 중량을 수정하거나 잘못 입력한 기록을 삭제할 수 있습니다.'),tab==='date'?table(detailCols,selected):table([['name','원료명'],['oldCode','기존코드'],['newCode','신규코드'],['kg','합계중량(kg)',r=>r.kg.toFixed(2)],['vendor','공급사'],['count','스캔횟수'],['note','위치별중량'],['sequences','등록순번']],invSummary(selected))),
